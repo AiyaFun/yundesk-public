@@ -62,7 +62,7 @@ Massive respect and heartfelt thanks to [@kunkundi](https://github.com/kunkundi)
 curl -fsSL https://raw.githubusercontent.com/AiyaFun/yundesk-public/main/deploy/install-yundesk-server.sh | sudo bash -s -- <YOUR_VPS_IP>
 ```
 
-### Option 2: Paste into Your AI Coding Assistant (Claude Code / Cursor / Antigravity / Codex)
+### Option 2: Paste into Your AI Coding Assistant (Claude Code / Qiao / Antigravity / Codex)
 ````markdown
 Help me deploy my own private YunDesk server on my Linux VPS (`root@<YOUR_VPS_IP>`):
 1. SSH into my server and run the official YunDesk one-click installer:
