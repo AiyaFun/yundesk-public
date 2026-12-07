@@ -363,6 +363,14 @@ final class NativeSession implements AutoCloseable {
     void displayResolution(RemoteDisplayResolutions.Request request){
         execute(()->{if(viewOnly||!connected||!nDisplayResolution(handle,request.displayId,request.displayKey,request.mode.width,request.mode.height,request.id))ui(()->listener.displayResolutionFailed(request.id));});
     }
+    void remoteDisplayOrientation(int displayId, boolean portrait){
+        execute(()->{if(!viewOnly&&connected&&handle!=0)nRemoteDisplayOrientation(handle,displayId,portrait);});
+    }
+    void autoUnlock(String password){
+        if(password==null||password.isEmpty())return;
+        byte[] bytes=password.getBytes(StandardCharsets.UTF_8);
+        execute(()->{if(!viewOnly&&connected&&handle!=0)nAutoUnlock(handle,bytes);});
+    }
     void rememberDisplayResolution(RemoteDisplayResolutions.Display display){
         if(!closed&&connected)resolutionStore.remember(host,port,remote,display);
     }
@@ -531,6 +539,8 @@ final class NativeSession implements AutoCloseable {
     private static native void nText(long handle,byte[] text);
     private static native void nControl(long handle, int type, int value);
     private static native boolean nDisplayResolution(long handle,int displayId,String displayKey,int width,int height,long requestId);
+    private static native boolean nRemoteDisplayOrientation(long handle,int displayId,boolean portrait);
+    private static native boolean nAutoUnlock(long handle,byte[] password);
     private static native boolean nVideoSettings(long handle,int quality,int frameRate,int preference,long requestId);
     private static native boolean nAnnouncementRequest(long handle,byte[] data);
     private static native boolean nPresenceRequest(long handle,byte[] data);

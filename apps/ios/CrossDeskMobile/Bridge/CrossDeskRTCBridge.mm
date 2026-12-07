@@ -1172,6 +1172,15 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
   [self requestKeyFrame];
 }
 
+- (void)setRemoteDisplayOrientation:(NSInteger)displayIndex portrait:(BOOL)portrait {
+  if (displayIndex < 0 || displayIndex >= 8) return;
+  const std::string payload = nlohmann::json{
+      {"type", "yundesk_display_orientation"},
+      {"display_id", static_cast<int>(displayIndex)},
+      {"mode", portrait ? "portrait" : "landscape"}}.dump();
+  [self sendMessage:payload reliable:YES stream:kControlStream];
+}
+
 - (void)setAudioEnabled:(BOOL)enabled {
   RemoteAction action{};
   action.type = ControlType::audio_capture;

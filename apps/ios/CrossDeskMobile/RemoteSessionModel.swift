@@ -97,6 +97,39 @@ enum VideoAdaptationPolicy: String, CaseIterable, Identifiable, Codable {
     }
 }
 
+/// Phone session orientation. Raw values are persisted per device profile.
+enum SessionOrientationMode: Int, CaseIterable, Identifiable, Codable {
+    case auto = 0
+    case landscape = 1
+    case portrait = 2
+
+    var id: Int { rawValue }
+
+    var title: String {
+        switch self {
+        case .auto: return NSLocalizedString("自动旋转", comment: "")
+        case .landscape: return NSLocalizedString("横屏", comment: "")
+        case .portrait: return NSLocalizedString("竖屏", comment: "")
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .auto: return "rotate.right"
+        case .landscape: return "rectangle"
+        case .portrait: return "rectangle.portrait"
+        }
+    }
+
+    var next: SessionOrientationMode {
+        switch self {
+        case .auto: return .landscape
+        case .landscape: return .portrait
+        case .portrait: return .auto
+        }
+    }
+}
+
 struct MobileSessionPreferences: Codable {
     var mouseControlMode = MouseControlMode.relative
     var virtualMouseVisible = true
@@ -110,10 +143,12 @@ struct MobileSessionPreferences: Codable {
     private static var legacyAutoRotate: Bool {
         !UserDefaults.standard.bool(forKey: "crossdesk.mobile.auto-landscape")
     }
+    // Read only to migrate profiles saved before the three-state orientation.
     private var storedAutoRotate: Bool?
-    var autoRotate: Bool {
-        get { storedAutoRotate ?? Self.legacyAutoRotate }
-        set { storedAutoRotate = newValue }
+    private var storedOrientationMode: SessionOrientationMode?
+    var orientationMode: SessionOrientationMode {
+        get { storedOrientationMode ?? ((storedAutoRotate ?? Self.legacyAutoRotate) ? .auto : .landscape) }
+        set { storedOrientationMode = newValue }
     }
     var fixedPicture = false
     var gameMode = false
@@ -129,6 +164,8 @@ struct MobileSessionPreferences: Codable {
                     virtualMouseVisible: defaults.object(forKey: "crossdesk.mobile.virtual-mouse-visible") as? Bool ?? true,
                     storedMouseBarFollowsPointer: defaults.object(forKey: "crossdesk.mobile.mouse-bar-follows-pointer") as? Bool,
                     storedAutoRotate: defaults.object(forKey: "crossdesk.mobile.auto-rotate") as? Bool ?? legacyAutoRotate,
+                    storedOrientationMode: (defaults.object(forKey: "crossdesk.mobile.orientation-mode") as? Int)
+                        .flatMap(SessionOrientationMode.init(rawValue:)),
                     fixedPicture: defaults.bool(forKey: "crossdesk.mobile.fixed-picture"),
                     gameMode: defaults.bool(forKey: "crossdesk.mobile.game-mode"),
                     nativeTouch: defaults.bool(forKey: "crossdesk.mobile.native-touch"),
@@ -143,7 +180,7 @@ struct MobileSessionPreferences: Codable {
         videoAdaptationPolicy.save()
         defaults.set(virtualMouseVisible, forKey: "crossdesk.mobile.virtual-mouse-visible")
         defaults.set(mouseBarFollowsPointer, forKey: "crossdesk.mobile.mouse-bar-follows-pointer")
-        defaults.set(autoRotate, forKey: "crossdesk.mobile.auto-rotate")
+        defaults.set(orientationMode.rawValue, forKey: "crossdesk.mobile.orientation-mode")
         defaults.set(fixedPicture, forKey: "crossdesk.mobile.fixed-picture")
         defaults.set(gameMode, forKey: "crossdesk.mobile.game-mode")
         defaults.set(nativeTouch, forKey: "crossdesk.mobile.native-touch")
@@ -391,8 +428,8 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
             value.saveGlobal()
         }
         if key == activeProfileKey {
-            if sessionVisible && value.autoRotate != preferences.autoRotate {
-                AppOrientation.setSessionAutoRotate(value.autoRotate)
+            if sessionVisible && value.orientationMode != preferences.orientationMode {
+                AppOrientation.setSessionOrientation(value.orientationMode)
             }
             preferences = value
         } else { objectWillChange.send() }
@@ -473,25 +510,6 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     @Published private(set) var connectionFailureMessage: String?
     @Published private(set) var remoteUpdateMessage: String?
     @Published private(set) var remotePlatform: RemoteHostPlatform = .unknown
-    @Published var videoRotationDegrees: Int = 0
-
-    func rotateVideo90() {
-        videoRotationDegrees = (videoRotationDegrees + 90) % 360
-    }
-
-    var rotatedDisplayGeometrySize: CGSize {
-        let base = displayGeometrySize
-        return (videoRotationDegrees % 180) != 0 ? CGSize(width: base.height, height: base.width) : base
-    }
-
-    func mapRemotePoint(_ x: Float, _ y: Float) -> (Float, Float) {
-        switch videoRotationDegrees {
-        case 90: return (y, 1 - x)
-        case 180: return (1 - x, 1 - y)
-        case 270: return (1 - y, x)
-        default: return (x, y)
-        }
-    }
 
     let bridge = CrossDeskRTCBridge()
     private let networkPath = NWPathMonitor()
@@ -1278,6 +1296,12 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
         }
     }
 
+    @Published var remoteMacPortrait = false
+    func toggleRemoteMacPortrait() {
+        remoteMacPortrait.toggle()
+        bridge.setRemoteDisplayOrientation(selectedDisplay, portrait: remoteMacPortrait)
+    }
+
     func selectDisplay(_ index: Int) {
         guard displays.indices.contains(index) else { return }
         selectedDisplay = index
@@ -1618,7 +1642,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
             recordSuccessfulConnectionIfNeeded()
             audioPlayer.setEnabled(audioEnabled)
             bridge.setAudioEnabled(audioEnabled)
-            AppOrientation.setSessionAutoRotate(preferences.autoRotate)
+            AppOrientation.setSessionOrientation(preferences.orientationMode)
         case 2: connectionStatus = NSLocalizedString("正在收集 ICE 候选", comment: "")
         case 3: finishConnection(withError: NSLocalizedString("网络连接已中断，请重新连接。", comment: ""))
         case 4:

@@ -565,9 +565,9 @@ export component StreamWindow inherits Window {
     // Export the actual input surface in logical pixels. Native rendering and
     // input mapping must follow the same layout, including the title bar.
     out property <length> video-area-top: window-surface.y + content-layer.y + video.y;
-    out property <length> video-area-width: video.width;
+    out property <length> video-area-width: root.picture-width;
     // Native renderers fill the window; this keeps them out of the split pane.
-    out property <length> video-area-right-inset: max(0px, root.width - video.width);
+    out property <length> video-area-right-inset: max(0px, root.width - root.picture-width);
     out property <length> video-area-height: video.height;
     in property <bool> window-active: true;
     in property <bool> window-maximized: false;
@@ -667,7 +667,7 @@ export component StreamWindow inherits Window {
     out property <NativeCursorFrame> remote-cursor-frame: {
         x: cursor-bitmap.adjusted-pointer ? 0px : cursor-bitmap.frame-x,
         y: root.video-area-top + (cursor-bitmap.adjusted-pointer ? 0px : cursor-bitmap.frame-y),
-        width: cursor-bitmap.adjusted-pointer ? video.width : cursor-bitmap.frame-width,
+        width: cursor-bitmap.adjusted-pointer ? root.picture-width : cursor-bitmap.frame-width,
         height: cursor-bitmap.adjusted-pointer ? video.height : cursor-bitmap.frame-height,
     };
     out property <bool> native-cursor-wants-transparent: root.native-cursor-supported
@@ -807,6 +807,8 @@ export component StreamWindow inherits Window {
     in property <bool> split-has-frame;
     in property <string> split-status;
     private property <bool> split-active: root.split-display >= 0 && root.split-display < root.displays.length;
+    // Width of the main picture: the left half in split view, else the window.
+    private property <length> picture-width: root.split-active ? floor(content-layer.width / 2px) * 1px : content-layer.width;
     in property <bool> display-windows-supported;
     in property <length> native-display-hint-x: -1px;
     in property <length> native-display-hint-y;
@@ -1160,7 +1162,7 @@ export component StreamWindow inherits Window {
     }
 
     pure function inside-video-surface(x: length, y: length) -> bool {
-        return x >= 0px && x < video.width && y >= 0px && y < video.height;
+        return x >= 0px && x < root.picture-width && y >= 0px && y < video.height;
     }
 
     function route-remote-pointer(button: PointerEventButton, kind: PointerEventKind,
@@ -1509,14 +1511,16 @@ export component StreamWindow inherits Window {
 
         video := Rectangle {
             y: 0px;
-            width: root.split-active ? floor(parent.width / 2px) * 1px : parent.width;
+            // Overlays (toolbar, menus, dialogs) span the whole window; only
+            // the main picture and its input surface narrow for split view.
+            width: parent.width;
             height: parent.height - self.y;
             background: root.native-video-enabled ? transparent : black;
             clip: true;
 
             frame-image := Image {
                 y: root.fullscreen-transitioning ? root.fullscreen-video-inset(root.width, root.height) : 0px;
-                width: parent.width;
+                width: root.picture-width;
                 height: parent.height - self.y;
                 source: root.frame;
                 image-fit: contain;
@@ -1527,6 +1531,7 @@ export component StreamWindow inherits Window {
                 // A connection state and the frame-waiting state may change in
                 // the same UI tick. Render them through one text item so two
                 // independent labels can never occupy the center together.
+                width: root.picture-width;
                 visible: !root.has-frame && (root.receiving-text != "" || root.status-text != "");
                 text: root.receiving-text != "" ? root.receiving-text : root.status-text;
                 color: root.receiving-text != "" ? #ffffffea : white;
@@ -1536,6 +1541,7 @@ export component StreamWindow inherits Window {
             }
 
             input-focus := FocusScope {
+                width: root.picture-width;
                 focus-on-click: true;
                 focus-gained => { root.keyboard-focus-changed(!root.control-menu-open && !root.modal-visible); }
                 focus-lost => { root.keyboard-focus-changed(false); }
@@ -1579,6 +1585,129 @@ export component StreamWindow inherits Window {
                     scroll-event(event) => {
                         root.route-remote-scroll(event.delta-x, event.delta-y, self.mouse-x, self.mouse-y, event.modifiers.shift);
                         accept
+                    }
+                }
+            }
+
+            // Side-by-side view: the selected display stays on the left at x = 0
+            // so native rendering and input mapping keep their origin; the second
+            // display fills the right half and is controlled directly.
+            if root.split-active: Rectangle {
+                x: root.picture-width;
+                y: 0px;
+                width: parent.width - self.x;
+                height: parent.height;
+                background: black;
+                clip: true;
+                Rectangle {
+                    x: 0px; width: 1px; height: parent.height;
+                    background: #ffffff30;
+                    z: 2;
+                }
+                if root.split-has-frame: Image {
+                    x: 1px;
+                    width: parent.width - 1px;
+                    height: parent.height;
+                    source: root.split-frame;
+                    image-fit: contain;
+                }
+                if !root.split-has-frame: Text {
+                    x: 1px;
+                    width: parent.width - 1px;
+                    height: parent.height;
+                    text: root.split-status != "" ? root.split-status : root.receiving-text;
+                    color: #ffffffea;
+                    font-size: 14px;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                    wrap: word-wrap;
+                }
+                // Letterboxed image rectangle inside the pane, for input mapping.
+                private property <float> img-w: max(1, root.split-frame.width);
+                private property <float> img-h: max(1, root.split-frame.height);
+                private property <float> pane-w: (self.width - 1px) / 1px;
+                private property <float> pane-h: self.height / 1px;
+                private property <float> fit: min(self.pane-w / self.img-w, self.pane-h / self.img-h);
+                private property <float> draw-w: max(1, self.img-w * self.fit);
+                private property <float> draw-h: max(1, self.img-h * self.fit);
+                private property <float> draw-x: 1 + (self.pane-w - self.draw-w) / 2;
+                private property <float> draw-y: (self.pane-h - self.draw-h) / 2;
+                pure function norm-x(px: length) -> float {
+                    return clamp(((px / 1px) - self.draw-x) / self.draw-w, 0, 1);
+                }
+                pure function norm-y(py: length) -> float {
+                    return clamp(((py / 1px) - self.draw-y) / self.draw-h, 0, 1);
+                }
+                split-touch := TouchArea {
+                    enabled: root.split-has-frame && !root.modal-visible;
+                    pointer-event(event) => {
+                        // Hover moves too, so the remote pointer follows the local
+                        // one (moved only fires while a button is held).
+                        if event.kind == PointerEventKind.move {
+                            if root.window-active && root.mouse-control-enabled {
+                                root.split-pointer-input(0, 3, parent.norm-x(self.mouse-x), parent.norm-y(self.mouse-y));
+                            }
+                            return;
+                        }
+                        // Keep keyboard focus on the session so typing still
+                        // reaches the remote host after clicking this pane.
+                        if event.kind == PointerEventKind.down { input-focus.focus(); }
+                        if event.kind == PointerEventKind.down || event.kind == PointerEventKind.up {
+                            root.split-pointer-input(
+                                event.button == PointerEventButton.left ? 1
+                                    : event.button == PointerEventButton.right ? 2
+                                    : event.button == PointerEventButton.middle ? 3 : 0,
+                                event.kind == PointerEventKind.down ? 1 : 2,
+                                parent.norm-x(self.mouse-x), parent.norm-y(self.mouse-y));
+                        }
+                    }
+                    scroll-event(event) => {
+                        root.split-scroll-input(event.delta-x / 1px, event.delta-y / 1px,
+                            parent.norm-x(self.mouse-x), parent.norm-y(self.mouse-y));
+                        accept
+                    }
+                }
+                // Label and close button in the pane's top-right corner.
+                Rectangle {
+                    x: parent.width - self.width - 10px;
+                    y: 10px;
+                    z: 3;
+                    height: 26px;
+                    width: split-label.preferred-width + 46px;
+                    border-radius: 13px;
+                    background: #000000a8;
+                    opacity: split-touch.has-hover || split-close-touch.has-hover ? 1 : 0.72;
+                    animate opacity { duration: 120ms; }
+                    split-label := Text {
+                        x: 12px;
+                        width: self.preferred-width;
+                        height: parent.height;
+                        text: root.displays[root.split-display];
+                        color: white;
+                        font-size: 12px;
+                        vertical-alignment: center;
+                    }
+                    Rectangle {
+                        x: parent.width - self.width - 3px;
+                        y: 3px;
+                        width: 20px;
+                        height: 20px;
+                        border-radius: 10px;
+                        background: split-close-touch.has-hover ? #ffffff38 : transparent;
+                        accessible-role: button;
+                        accessible-label: StreamStrings.close-side-by-side;
+                        accessible-action-default => { root.close-split-display(); }
+                        Path {
+                            x: 5px; y: 5px; width: 10px; height: 10px;
+                            viewbox-width: 10; viewbox-height: 10;
+                            commands: "M 1 1 L 9 9 M 9 1 L 1 9";
+                            stroke: white;
+                            stroke-width: 1.4px;
+                        }
+                        split-close-touch := TouchArea {
+                            mouse-cursor: MouseCursor.pointer;
+                            clicked => { root.close-split-display(); }
+                        }
                     }
                 }
             }
@@ -2857,123 +2986,6 @@ export component StreamWindow inherits Window {
             }
         }
 
-        // Side-by-side view: the selected display stays on the left at x = 0
-        // so native rendering and input mapping keep their origin; the second
-        // display fills the right half and is controlled directly.
-        if root.split-active: Rectangle {
-            x: video.width;
-            y: 0px;
-            width: parent.width - self.x;
-            height: parent.height;
-            background: black;
-            clip: true;
-            Rectangle {
-                x: 0px; width: 1px; height: parent.height;
-                background: #ffffff30;
-                z: 2;
-            }
-            if root.split-has-frame: Image {
-                x: 1px;
-                width: parent.width - 1px;
-                height: parent.height;
-                source: root.split-frame;
-                image-fit: contain;
-            }
-            if !root.split-has-frame: Text {
-                x: 1px;
-                width: parent.width - 1px;
-                height: parent.height;
-                text: root.split-status != "" ? root.split-status : root.receiving-text;
-                color: #ffffffea;
-                font-size: 14px;
-                horizontal-alignment: center;
-                vertical-alignment: center;
-                wrap: word-wrap;
-            }
-            // Letterboxed image rectangle inside the pane, for input mapping.
-            private property <float> img-w: max(1, root.split-frame.width);
-            private property <float> img-h: max(1, root.split-frame.height);
-            private property <float> pane-w: (self.width - 1px) / 1px;
-            private property <float> pane-h: self.height / 1px;
-            private property <float> fit: min(self.pane-w / self.img-w, self.pane-h / self.img-h);
-            private property <float> draw-w: max(1, self.img-w * self.fit);
-            private property <float> draw-h: max(1, self.img-h * self.fit);
-            private property <float> draw-x: 1 + (self.pane-w - self.draw-w) / 2;
-            private property <float> draw-y: (self.pane-h - self.draw-h) / 2;
-            pure function norm-x(px: length) -> float {
-                return clamp(((px / 1px) - self.draw-x) / self.draw-w, 0, 1);
-            }
-            pure function norm-y(py: length) -> float {
-                return clamp(((py / 1px) - self.draw-y) / self.draw-h, 0, 1);
-            }
-            split-touch := TouchArea {
-                enabled: root.split-has-frame && !root.modal-visible;
-                moved => {
-                    root.split-pointer-input(0, 3, parent.norm-x(self.mouse-x), parent.norm-y(self.mouse-y));
-                }
-                pointer-event(event) => {
-                    // Keep keyboard focus on the session so typing still
-                    // reaches the remote host after clicking this pane.
-                    if event.kind == PointerEventKind.down { input-focus.focus(); }
-                    if event.kind == PointerEventKind.down || event.kind == PointerEventKind.up {
-                        root.split-pointer-input(
-                            event.button == PointerEventButton.left ? 1
-                                : event.button == PointerEventButton.right ? 2
-                                : event.button == PointerEventButton.middle ? 3 : 0,
-                            event.kind == PointerEventKind.down ? 1 : 2,
-                            parent.norm-x(self.mouse-x), parent.norm-y(self.mouse-y));
-                    }
-                }
-                scroll-event(event) => {
-                    root.split-scroll-input(event.delta-x / 1px, event.delta-y / 1px,
-                        parent.norm-x(self.mouse-x), parent.norm-y(self.mouse-y));
-                    accept
-                }
-            }
-            // Label and close button in the pane's top-right corner.
-            Rectangle {
-                x: parent.width - self.width - 10px;
-                y: 10px;
-                z: 3;
-                height: 26px;
-                width: split-label.preferred-width + 46px;
-                border-radius: 13px;
-                background: #000000a8;
-                opacity: split-touch.has-hover || split-close-touch.has-hover ? 1 : 0.72;
-                animate opacity { duration: 120ms; }
-                split-label := Text {
-                    x: 12px;
-                    width: self.preferred-width;
-                    height: parent.height;
-                    text: root.displays[root.split-display];
-                    color: white;
-                    font-size: 12px;
-                    vertical-alignment: center;
-                }
-                Rectangle {
-                    x: parent.width - self.width - 3px;
-                    y: 3px;
-                    width: 20px;
-                    height: 20px;
-                    border-radius: 10px;
-                    background: split-close-touch.has-hover ? #ffffff38 : transparent;
-                    accessible-role: button;
-                    accessible-label: StreamStrings.close-side-by-side;
-                    accessible-action-default => { root.close-split-display(); }
-                    Path {
-                        x: 5px; y: 5px; width: 10px; height: 10px;
-                        viewbox-width: 10; viewbox-height: 10;
-                        commands: "M 1 1 L 9 9 M 9 1 L 1 9";
-                        stroke: white;
-                        stroke-width: 1.4px;
-                    }
-                    split-close-touch := TouchArea {
-                        mouse-cursor: MouseCursor.pointer;
-                        clicked => { root.close-split-display(); }
-                    }
-                }
-            }
-        }
         }
 
         if (root.game-mouse-active || root.sensitivity-capture-active) && !root.modal-visible: TouchArea {

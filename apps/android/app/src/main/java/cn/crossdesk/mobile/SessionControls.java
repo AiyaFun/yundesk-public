@@ -16,10 +16,11 @@ final class SessionControls extends FrameLayout {
         void chord(int code,int[] modifiers); void shortcut(int code); void text(String value); void mute(); void mouse();
         /** Toggles the virtual mouse bar and saves the choice for later sessions. */
         void virtualMouse();
-        boolean autoRotate();
-        void setAutoRotate(boolean enabled);
-        default int videoRotation() { return 0; }
-        default void rotateVideo() { }
+        /** Persisted {@link RemoteOrientation} mode for this session. */
+        int orientationMode();
+        void setOrientationMode(int mode);
+        /** False on tablets, in multi-window and in picture-in-picture, where the system decides. */
+        default boolean orientationAvailable() { return false; }
         default boolean textEdit(int deletions,String value){return false;}
         void videoSettings(int field,int value);
         void retryVideoSettings();
@@ -27,6 +28,10 @@ final class SessionControls extends FrameLayout {
         void sendFile(); void saveFile(); void secureAttention();
         default void releasePhysicalKeys() { }
         default void togglePrivacy() { }
+        default void unlockPassword() { }
+        default void editUnlockPassword() { }
+        default boolean remotePortrait() { return false; }
+        default void toggleRemotePortrait() { }
     }
     private final MobileUi ui;
     private final Actions actions;
@@ -140,9 +145,11 @@ final class SessionControls extends FrameLayout {
     private LinearLayout quickDock;
     private TextView quickDockViewOnlyBtn;
     private boolean quickDockCollapsed = false;
+    private boolean orientationAvailable;
 
     private void installQuickDock() {
         if (quickDock != null) removeView(quickDock);
+        orientationAvailable = actions.orientationAvailable();
         quickDock = ui.row();
         quickDock.setElevation(ui.dp(6));
         quickDock.setPadding(ui.dp(6), ui.dp(4), ui.dp(6), ui.dp(4));
@@ -170,10 +177,24 @@ final class SessionControls extends FrameLayout {
             quickDock.addView(quickDockGap());
             quickDock.addView(quickDockPill(L10n.tr("剪贴板"), false, actions::clipboard));
             quickDock.addView(quickDockGap());
+            TextView unlockBtn = quickDockPill("解锁", false, actions::unlockPassword);
+            unlockBtn.setOnLongClickListener(v -> { actions.editUnlockPassword(); return true; });
+            quickDock.addView(unlockBtn);
+            quickDock.addView(quickDockGap());
             quickDock.addView(quickDockPill(L10n.tr("切屏"), false, actions::display));
             quickDock.addView(quickDockGap());
-            quickDock.addView(quickDockPill(L10n.tr("旋转"), false, actions::rotateVideo));
+            quickDock.addView(quickDockPill(actions.remotePortrait() ? "Mac横屏" : "Mac竖屏", actions.remotePortrait(), () -> {
+                actions.toggleRemotePortrait();
+                installQuickDock();
+            }));
             quickDock.addView(quickDockGap());
+            if (orientationAvailable) {
+                String orientation = RemoteOrientation.label(actions.orientationMode());
+                TextView rotate = quickDockPill(orientation, false, this::cycleOrientation);
+                rotate.setContentDescription(L10n.tr("屏幕方向") + ": " + orientation);
+                quickDock.addView(rotate);
+                quickDock.addView(quickDockGap());
+            }
             quickDock.addView(quickDockPill(L10n.tr("更多"), false, () -> {
                 if (menu == null) openMenu("controls"); else closeMenu();
             }));
@@ -186,6 +207,19 @@ final class SessionControls extends FrameLayout {
         LayoutParams lp = new LayoutParams(-2, ui.dp(36), Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
         lp.bottomMargin = ui.dp(10);
         addView(quickDock, lp);
+    }
+
+    private void cycleOrientation() {
+        actions.setOrientationMode(RemoteOrientation.next(actions.orientationMode()));
+        installQuickDock();
+        if (menu != null && menuPage.equals("controls")) openMenu("controls");
+    }
+
+    /** Shows or hides the orientation control after split-screen, fold or picture-in-picture changes. */
+    void refreshOrientationControl() {
+        if (orientationAvailable == actions.orientationAvailable()) return;
+        installQuickDock();
+        if (menu != null && menuPage.equals("controls")) openMenu("controls");
     }
 
     private View quickDockGap() {
@@ -421,20 +455,19 @@ final class SessionControls extends FrameLayout {
                 body.addView(quickRow, new LinearLayout.LayoutParams(-1, -2));
                 ui.gap(body, 6);
             }
-            int rotDeg = actions.videoRotation();
-            String rotLabel = rotDeg == 0 ? L10n.tr("旋转") : (rotDeg + "°");
-            String[] labels={L10n.tr("键盘"),mouseVisible?L10n.tr("隐藏鼠标"):L10n.tr("虚拟鼠标"),relative?L10n.tr("相对鼠标"):L10n.tr("绝对鼠标"),L10n.tr("显示器"),L10n.tr("画面"),muted?L10n.tr("静音"):L10n.tr("声音"),L10n.tr("传文件"),L10n.tr("网络"),"Ctrl+Alt+Del",L10n.tr("剪贴板"),L10n.tr("隐私屏"),L10n.tr(gameActive?"退游戏":"游戏"),L10n.tr("触控"),L10n.tr("仅观看"),L10n.tr("自动旋转"),rotLabel};
-            String[] icons={"keyboard","mouse","mouse","display","sliders","audio","folder","chart","lock","clipboard","eye","gamepad","mouse","monitor_eye","rotate","rotate"};
+            int orientation = actions.orientationMode();
+            String[] labels={L10n.tr("键盘"),mouseVisible?L10n.tr("隐藏鼠标"):L10n.tr("虚拟鼠标"),relative?L10n.tr("相对鼠标"):L10n.tr("绝对鼠标"),L10n.tr("显示器"),L10n.tr("画面"),muted?L10n.tr("静音"):L10n.tr("声音"),L10n.tr("传文件"),L10n.tr("网络"),"Ctrl+Alt+Del",L10n.tr("剪贴板"),L10n.tr("隐私屏"),L10n.tr(gameActive?"退游戏":"游戏"),L10n.tr("触控"),L10n.tr("仅观看"),RemoteOrientation.label(orientation)};
+            String[] icons={"keyboard","mouse","mouse","display","sliders","audio","folder","chart","lock","clipboard","eye","gamepad","mouse","monitor_eye","rotate"};
             Runnable[] clicks={()->{closeMenu();toggleKeyboard();},this::toggleMouse,actions::mouse,actions::display,()->openMenu("video"),actions::mute,actions::sendFile,()->openMenu("network"),actions::secureAttention,actions::clipboard,actions::togglePrivacy,this::toggleGame,this::toggleNativeTouch,this::toggleViewOnly,
-                    () -> { actions.setAutoRotate(!actions.autoRotate()); openMenu("controls"); },
-                    () -> { actions.rotateVideo(); openMenu("controls"); }};
+                    this::cycleOrientation};
             menuColumns=4;
             java.util.List<Integer> visibleControls=new java.util.ArrayList<>();
-            int[] primaryOrder = {0, 1, 2, 4, 5, 10, 6, 15};
-            int[] extraOrder = {3, 7, 9, 14, 13, 11, 12, 8};
+            int[] primaryOrder = {0, 1, 2, 4, 5, 10, 6, 14};
+            int[] extraOrder = {3, 7, 9, 13, 11, 12, 8};
             for (int index : primaryOrder) {
                 if (gameSession != null && gameSession.isViewOnly() &&
-                        index != 4 && index != 5 && index != 15) continue;
+                        index != 4 && index != 5 && index != 14) continue;
+                if (index == 14 && !orientationAvailable) continue;
                 if (index == 2 && gameVideo != null && gameVideo.nativeTouchEnabled()) continue;
                 if (gameActive && index <= 2) continue;
                 if (index == 10 && !privacy.desktopAvailable) continue;
@@ -444,7 +477,7 @@ final class SessionControls extends FrameLayout {
                 for (int index : extraOrder) {
                     if (index == 13 && gameSession == null) continue;
                     if (gameSession != null && gameSession.isViewOnly() &&
-                            index != 3 && index != 7 && index != 13 && index != 14) continue;
+                            index != 3 && index != 7 && index != 13) continue;
                     if (index == 12 && (gameActive || gameSession == null || !gameSession.supportsNativeTouch())) continue;
                     if (index == 8 && !secureAttentionVisible) continue;
                     visibleControls.add(index);
@@ -453,10 +486,11 @@ final class SessionControls extends FrameLayout {
             int controlCount=visibleControls.size();
             for(int row=0;row<(controlCount+menuColumns-1)/menuColumns;row++){LinearLayout line=ui.row();for(int col=0;col<menuColumns;col++){int position=row*menuColumns+col;if(position>=controlCount){View spacer=new View(getContext());LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,ui.dp(42),1);if(col>0)p.leftMargin=ui.dp(5);line.addView(spacer,p);continue;}int index=visibleControls.get(position);LinearLayout control=ui.column();control.setGravity(Gravity.CENTER);control.setBackground(ui.background(0xFFF0F0F2,8));MobileUi.Icon icon=ui.icon(icons[index],INK);control.addView(icon,ui.size(16,16));ui.gap(control,2);TextView caption=ui.text(labels[index],9,false);caption.setMaxLines(1);caption.setAutoSizeTextTypeUniformWithConfiguration(7,9,1,android.util.TypedValue.COMPLEX_UNIT_SP);caption.setGravity(Gravity.CENTER);control.addView(caption);control.setContentDescription(labels[index]);control.setClickable(true);control.setFocusable(true);control.setOnClickListener(v->clicks[index].run());
                     if ((index == 12 && gameVideo.nativeTouchEnabled()) || (index == 13 && gameSession.isViewOnly())
-                            || (index == 14 && actions.autoRotate()) || (index == 15 && actions.videoRotation() != 0)) {
+                            || (index == 14 && orientation != RemoteOrientation.AUTO)) {
                         control.setSelected(true);
                         control.setBackground(ui.background(0xFFD5E7FF, 8));
                     }
+                    if(index==14)control.setContentDescription(L10n.tr("屏幕方向")+": "+labels[index]);
                     if(index==10){privacyButton=control;privacyIcon=icon;privacyCaption=caption;}
                     LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,ui.dp(42),1);if(col>0)p.leftMargin=ui.dp(5);line.addView(control,p);
                 }body.addView(line);if((row+1)*menuColumns<controlCount)ui.gap(body,5);}

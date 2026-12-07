@@ -99,9 +99,8 @@ struct RemoteSessionView: View {
                 ZStack(alignment: .topLeading) {
                     if let videoRect = RemoteVideoGeometry.aspectFitRect(
                         containerSize: proxy.size,
-                        videoSize: session.rotatedDisplayGeometrySize
+                        videoSize: session.displayGeometrySize
                     ) {
-                        let swapped = (session.videoRotationDegrees % 180) != 0
                         ZStack(alignment: .topLeading) {
                             NativeVideoView(
                                 pixelBuffer: session.pixelBuffer,
@@ -110,9 +109,6 @@ struct RemoteSessionView: View {
                                 onFrameSubmitted: session.recordVideoFrameSubmission,
                                 pictureInPicture: session.pictureInPicture
                             )
-                            .frame(width: swapped ? videoRect.height : videoRect.width,
-                                   height: swapped ? videoRect.width : videoRect.height)
-                            .rotationEffect(.degrees(Double(session.videoRotationDegrees)))
                             .frame(width: videoRect.width, height: videoRect.height)
 
                             if (mouseLayout == nil && (!session.nativeTouchEnabled || gameActive)) || mouseInput.showsHardwareCursor,
@@ -150,7 +146,7 @@ struct RemoteSessionView: View {
                             && session.remoteUpdateMessage == nil,
                         captureKeyboard: !keyboardInputVisible || keyboardMode != .system,
                         sendKey: session.sendKeyState,
-                        videoSize: session.rotatedDisplayGeometrySize,
+                        videoSize: session.displayGeometrySize,
                         viewOnly: session.viewOnly,
                         nativeTouch: session.nativeTouchEnabled && !gameActive && scenePhase == .active,
                         nativePen: session.supportsNativePen,
@@ -172,8 +168,7 @@ struct RemoteSessionView: View {
                         move: { x, y in
                             mouseInput.position(x: x, y: y)
                             cursorPosition = CGPoint(x: CGFloat(x), y: CGFloat(y))
-                            let (rx, ry) = session.mapRemotePoint(x, y)
-                            session.bridge.sendPointer(x: rx, y: ry, action: .move)
+                            session.bridge.sendPointer(x: x, y: y, action: .move)
                         },
                         leftDown: { x, y in
                             mouseInput.position(x: x, y: y)
@@ -307,16 +302,15 @@ struct RemoteSessionView: View {
             mouseInput.send = { x, y, flag, wheel in
                 cursorPosition = CGPoint(x: CGFloat(x), y: CGFloat(y))
                 if flag == 1 || flag == 3 || flag == 5 { systemKeyboardContext.remoteFocusWillChange() }
-                let (rx, ry) = session.mapRemotePoint(x, y)
                 switch flag {
-                case 0: session.bridge.sendPointer(x: rx, y: ry, action: .move)
-                case 1: session.bridge.sendPointer(x: rx, y: ry, action: .leftDown)
-                case 2: session.bridge.sendPointer(x: rx, y: ry, action: .leftUp)
-                case 3: session.bridge.sendPointer(x: rx, y: ry, action: .rightDown)
-                case 4: session.bridge.sendPointer(x: rx, y: ry, action: .rightUp)
-                case 5: session.bridge.sendPointer(x: rx, y: ry, action: .middleDown)
-                case 6: session.bridge.sendPointer(x: rx, y: ry, action: .middleUp)
-                case 7: session.bridge.sendScrollX(rx, y: ry, deltaX: 0, deltaY: wheel)
+                case 0: session.bridge.sendPointer(x: x, y: y, action: .move)
+                case 1: session.bridge.sendPointer(x: x, y: y, action: .leftDown)
+                case 2: session.bridge.sendPointer(x: x, y: y, action: .leftUp)
+                case 3: session.bridge.sendPointer(x: x, y: y, action: .rightDown)
+                case 4: session.bridge.sendPointer(x: x, y: y, action: .rightUp)
+                case 5: session.bridge.sendPointer(x: x, y: y, action: .middleDown)
+                case 6: session.bridge.sendPointer(x: x, y: y, action: .middleUp)
+                case 7: session.bridge.sendScrollX(x, y: y, deltaX: 0, deltaY: wheel)
                 default: break
                 }
             }
@@ -765,9 +759,13 @@ struct RemoteSessionView: View {
                         session.selectDisplay(next)
                     }
                 }
-                quickDockButton(NSLocalizedString("旋转", comment: ""), active: false) {
-                    session.videoRotationDegrees = 0
-                    AppOrientation.toggleOrientation()
+                if UIDevice.current.userInterfaceIdiom == .phone {
+                    quickDockButton(session.preferences.orientationMode.title, active: false) {
+                        session.editSessionPreferences { $0.orientationMode = $0.orientationMode.next }
+                    }
+                }
+                quickDockButton(session.remoteMacPortrait ? "Mac横屏" : "Mac竖屏", active: session.remoteMacPortrait) {
+                    session.toggleRemoteMacPortrait()
                 }
                 quickDockButton(NSLocalizedString("仅观看", comment: ""), active: session.viewOnly) {
                     session.setViewOnly(!session.viewOnly)
@@ -1764,17 +1762,13 @@ private struct FloatingSessionMenu: View {
                     }
                     .buttonStyle(.plain)
 
-                    FloatingControlButton(title: NSLocalizedString("自动旋转屏幕", comment: ""),
-                                          symbol: "rotate.right", selected: session.preferences.autoRotate) {
-                        session.editSessionPreferences { $0.autoRotate.toggle() }
-                    }
-                    FloatingControlButton(
-                        title: NSLocalizedString("旋转屏幕", comment: ""),
-                        symbol: "rectangle.portrait.rotate",
-                        selected: false
-                    ) {
-                        session.videoRotationDegrees = 0
-                        AppOrientation.toggleOrientation()
+                    if UIDevice.current.userInterfaceIdiom == .phone {
+                        FloatingControlButton(
+                            title: NSLocalizedString("屏幕方向", comment: "") + " · " + session.preferences.orientationMode.title,
+                            symbol: session.preferences.orientationMode.symbol
+                        ) {
+                            session.editSessionPreferences { $0.orientationMode = $0.orientationMode.next }
+                        }
                     }
                     FloatingControlButton(title: NSLocalizedString("画面设置", comment: ""), symbol: "slider.horizontal.3") {
                         page = .videoSettings

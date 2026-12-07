@@ -699,6 +699,106 @@ static bool WriteMacClipboardUtf8(const std::string& utf8) {
   return ok;
 }
 
+static bool IsMacScreenLocked() {
+  CFDictionaryRef session = CGSessionCopyCurrentDictionary();
+  if (!session) return false;
+  CFBooleanRef locked = static_cast<CFBooleanRef>(
+      CFDictionaryGetValue(session, CFSTR("CGSSessionScreenIsLocked")));
+  const bool result = (locked == kCFBooleanTrue);
+  CFRelease(session);
+  return result;
+}
+
+static bool MapAsciiToMacKey(char c, CGKeyCode& keycode, bool& shift) {
+  shift = false;
+  if (c >= 'a' && c <= 'z') {
+    static constexpr CGKeyCode kLower[26] = {
+        kVK_ANSI_A, kVK_ANSI_B, kVK_ANSI_C, kVK_ANSI_D, kVK_ANSI_E, kVK_ANSI_F,
+        kVK_ANSI_G, kVK_ANSI_H, kVK_ANSI_I, kVK_ANSI_J, kVK_ANSI_K, kVK_ANSI_L,
+        kVK_ANSI_M, kVK_ANSI_N, kVK_ANSI_O, kVK_ANSI_P, kVK_ANSI_Q, kVK_ANSI_R,
+        kVK_ANSI_S, kVK_ANSI_T, kVK_ANSI_U, kVK_ANSI_V, kVK_ANSI_W, kVK_ANSI_X,
+        kVK_ANSI_Y, kVK_ANSI_Z};
+    keycode = kLower[c - 'a'];
+    return true;
+  }
+  if (c >= 'A' && c <= 'Z') {
+    shift = true;
+    return MapAsciiToMacKey(static_cast<char>(c - 'A' + 'a'), keycode, shift) && (shift = true);
+  }
+  if (c >= '0' && c <= '9') {
+    static constexpr CGKeyCode kDigit[10] = {
+        kVK_ANSI_0, kVK_ANSI_1, kVK_ANSI_2, kVK_ANSI_3, kVK_ANSI_4,
+        kVK_ANSI_5, kVK_ANSI_6, kVK_ANSI_7, kVK_ANSI_8, kVK_ANSI_9};
+    keycode = kDigit[c - '0'];
+    return true;
+  }
+  switch (c) {
+    case ' ': keycode = kVK_Space; return true;
+    case '-': keycode = kVK_ANSI_Minus; return true;
+    case '=': keycode = kVK_ANSI_Equal; return true;
+    case '[': keycode = kVK_ANSI_LeftBracket; return true;
+    case ']': keycode = kVK_ANSI_RightBracket; return true;
+    case '\\': keycode = kVK_ANSI_Backslash; return true;
+    case ';': keycode = kVK_ANSI_Semicolon; return true;
+    case '\'': keycode = kVK_ANSI_Quote; return true;
+    case ',': keycode = kVK_ANSI_Comma; return true;
+    case '.': keycode = kVK_ANSI_Period; return true;
+    case '/': keycode = kVK_ANSI_Slash; return true;
+    case '`': keycode = kVK_ANSI_Grave; return true;
+    case '!': keycode = kVK_ANSI_1; shift = true; return true;
+    case '@': keycode = kVK_ANSI_2; shift = true; return true;
+    case '#': keycode = kVK_ANSI_3; shift = true; return true;
+    case '$': keycode = kVK_ANSI_4; shift = true; return true;
+    case '%': keycode = kVK_ANSI_5; shift = true; return true;
+    case '^': keycode = kVK_ANSI_6; shift = true; return true;
+    case '&': keycode = kVK_ANSI_7; shift = true; return true;
+    case '*': keycode = kVK_ANSI_8; shift = true; return true;
+    case '(': keycode = kVK_ANSI_9; shift = true; return true;
+    case ')': keycode = kVK_ANSI_0; shift = true; return true;
+    case '_': keycode = kVK_ANSI_Minus; shift = true; return true;
+    case '+': keycode = kVK_ANSI_Equal; shift = true; return true;
+    case '{': keycode = kVK_ANSI_LeftBracket; shift = true; return true;
+    case '}': keycode = kVK_ANSI_RightBracket; shift = true; return true;
+    case '|': keycode = kVK_ANSI_Backslash; shift = true; return true;
+    case ':': keycode = kVK_ANSI_Semicolon; shift = true; return true;
+    case '"': keycode = kVK_ANSI_Quote; shift = true; return true;
+    case '<': keycode = kVK_ANSI_Comma; shift = true; return true;
+    case '>': keycode = kVK_ANSI_Period; shift = true; return true;
+    case '?': keycode = kVK_ANSI_Slash; shift = true; return true;
+    case '~': keycode = kVK_ANSI_Grave; shift = true; return true;
+    default: return false;
+  }
+}
+
+static bool TryTypePrintableAscii(const std::string& text) {
+  std::vector<std::pair<CGKeyCode, bool>> keys;
+  keys.reserve(text.size());
+  for (unsigned char uc : text) {
+    CGKeyCode kc = 0;
+    bool sh = false;
+    if (!MapAsciiToMacKey(static_cast<char>(uc), kc, sh)) return false;
+    keys.emplace_back(kc, sh);
+  }
+  CGEventSourceRef source = CGEventSourceCreate(kCGEventSourceStateHIDSystemState);
+  for (const auto& [kc, sh] : keys) {
+    CGEventRef down = CGEventCreateKeyboardEvent(source, kc, true);
+    CGEventRef up = CGEventCreateKeyboardEvent(source, kc, false);
+    if (down && up) {
+      const CGEventFlags flags = sh ? (kCGEventFlagMaskShift | NX_DEVICELSHIFTKEYMASK) : 0;
+      CGEventSetFlags(down, flags);
+      CGEventSetFlags(up, flags);
+      CGEventSetIntegerValueField(down, kCGEventSourceUserData, kCrossDeskInjectedEvent);
+      CGEventSetIntegerValueField(up, kCGEventSourceUserData, kCrossDeskInjectedEvent);
+      CGEventPost(kCGHIDEventTap, down);
+      CGEventPost(kCGHIDEventTap, up);
+    }
+    if (down) CFRelease(down);
+    if (up) CFRelease(up);
+  }
+  if (source) CFRelease(source);
+  return true;
+}
+
 int PlatformKeyboardCapturer::SendTextCommand(const std::string& text) {
   if (text.empty() || text.size() > kMaxTextInputBytes) return -1;
   if (text == "\n" || text == "\r" || text == "\r\n") {
@@ -709,6 +809,13 @@ int PlatformKeyboardCapturer::SendTextCommand(const std::string& text) {
   if (text == "\t") {
     SendKeyboardCommand(0x09, true, 0, false);
     SendKeyboardCommand(0x09, false, 0, false);
+    return 0;
+  }
+
+  // On macOS lock/login screen (where Cmd+V pasteboard is disabled by the OS),
+  // or for single printable ASCII keystrokes (e.g. phone keyboard password entry),
+  // post native hardware keycodes directly so lock screens & password fields work.
+  if ((IsMacScreenLocked() || text.size() == 1) && TryTypePrintableAscii(text)) {
     return 0;
   }
 

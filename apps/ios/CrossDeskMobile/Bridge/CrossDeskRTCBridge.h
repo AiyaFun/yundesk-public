@@ -227,6 +227,7 @@ typedef struct {
 - (void)sendText:(NSString *)text;
 - (void)sendCommittedText:(NSString *)text;
 - (void)switchToDisplay:(NSInteger)displayIndex;
+- (void)setRemoteDisplayOrientation:(NSInteger)displayIndex portrait:(BOOL)portrait;
 - (void)setAudioEnabled:(BOOL)enabled;
 - (void)sendClipboardText:(NSString *)text;
 - (void)sendFileAtURL:(NSURL *)fileURL;

@@ -188,7 +188,17 @@ final class RemoteKeyboard extends LinearLayout {
     }
     private void normalIme(boolean show){
         InputMethodManager manager=getContext().getSystemService(InputMethodManager.class);
-        if(show){if(computer)editor.requestFocus();else editor.start();manager.showSoftInput(editor,InputMethodManager.SHOW_IMPLICIT);}
+        if(show){
+            if(computer)editor.requestFocus();else editor.start();
+            editor.requestFocus();
+            manager.showSoftInput(editor,0);
+            editor.postDelayed(()->{
+                if(opened&&!computer&&!imeVisible){
+                    editor.requestFocus();
+                    manager.showSoftInput(editor,0);
+                }
+            },120);
+        }
         else manager.hideSoftInputFromWindow(editor.getWindowToken(),0);
     }
     private void render(){

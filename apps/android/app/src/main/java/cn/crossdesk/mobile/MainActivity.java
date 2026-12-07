@@ -642,7 +642,6 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         ProgressBar spinner=new ProgressBar(this);spinner.setIndeterminateTintList(ColorStateList.valueOf(BLUE));body.addView(spinner,ui.size(34,34));ui.gap(body,14);TextView title=text(L10n.tr("正在连接"),20,true);title.setGravity(Gravity.CENTER);body.addView(title);ui.gap(body,6);status=text(L10n.tr(connectedRemote.contains(":") ? "正在建立安全连接…" : "正在连接信令服务器…"),14,false);status.setGravity(Gravity.CENTER);status.setTextColor(SECONDARY);status.setMinHeight(dp(36));body.addView(status);card.addView(body,ui.size(-1,-2));ui.divider(card);card.addView(ui.action(L10n.tr("取消连接"),RED,()->end("")),ui.size(-1,46));
         dialog.setContentView(card);dialog.setCanceledOnTouchOutside(false);dialog.setOnCancelListener(d->end(""));Window w=dialog.getWindow();if(w!=null){w.setBackgroundDrawableResource(android.R.color.transparent);w.setDimAmount(.08f);}dialog.show();if(w!=null)w.setLayout(dp(292),-2);
     }
-    private int manualSessionOrientation = 0; // 0 = auto, 1 = portrait, 2 = landscape
     private long lastRemoteTapMs = 0;
     private void maybeAutoOpenKeyboard() {
         if (session == null || session.isViewOnly() || controls == null || !ready) return;
@@ -650,26 +649,13 @@ public final class MainActivity extends Activity implements NativeSession.Listen
             controls.openSystemKeyboard();
         }
     }
-    @android.annotation.SuppressLint("SourceLockedOrientationActivity")
-    private void applySessionOrientation() {
-        if (manualSessionOrientation == 1) {
-            if (getRequestedOrientation() != ActivityInfo.SCREEN_ORIENTATION_PORTRAIT)
-                setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
-            return;
-        }
-        if (manualSessionOrientation == 2) {
-            if (getRequestedOrientation() != ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE)
-                setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
-            return;
-        }
-        RemoteOrientation.apply(this, RemoteOrientation.enabled(sessionDefaults, preferences),
-                !isTablet() && !isInMultiWindowMode());
+    /** Tablets, multi-window and picture-in-picture follow the system orientation. */
+    private boolean sessionOrientationControllable() {
+        return !isInMultiWindowMode() && !isInPictureInPictureMode();
     }
-    private void toggleSessionOrientation() {
-        if (video != null) video.resetRotation();
-        boolean isLandscape = getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE;
-        manualSessionOrientation = isLandscape ? 1 : 2;
-        applySessionOrientation();
+    private void applySessionOrientation() {
+        RemoteOrientation.apply(this, RemoteOrientation.mode(sessionDefaults, preferences),
+                sessionOrientationControllable());
     }
 
     private void sessionScreen(){
@@ -688,6 +674,10 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         safeArea.addView(video,0,new FrameLayout.LayoutParams(-1,-1));
         controls=new SessionControls(this,ui,video::setKeyboardInset,new SessionControls.Actions(){
             public void disconnect(){confirmDisconnect();}public void display(){selectDisplay();}public void clipboard(){MainActivity.this.clipboard();}
+            public void unlockPassword(){sendOrEditUnlockPassword(false);}
+            public void editUnlockPassword(){sendOrEditUnlockPassword(true);}
+            public boolean remotePortrait(){return remoteMacPortrait;}
+            public void toggleRemotePortrait(){toggleRemoteMacPortrait();}
             public void sendFile(){chooseFile();}public void saveFile(){saveReceivedFile();}public void secureAttention(){MainActivity.this.secureAttention();}
             public void releasePhysicalKeys(){ releaseKeys(); }
             public void togglePrivacy(){if(ready&&session!=null)session.togglePrivacy();}
@@ -697,16 +687,12 @@ public final class MainActivity extends Activity implements NativeSession.Listen
             public void mute(){muted=!muted;if(session!=null)session.control(2,muted?0:1);controls.setMuted(muted);}
             public void mouse(){boolean relative=!sessionDefaults.getBoolean("relativeMouse",true);sessionDefaults.edit().putBoolean("relativeMouse",relative).apply();video.setRelative(relative);controls.setRelative(relative);}
             public void virtualMouse(){controls.setVirtualMouseVisible(virtualMousePreference.toggle());}
-            public boolean autoRotate() { return RemoteOrientation.enabled(sessionDefaults, preferences); }
-            public void setAutoRotate(boolean enabled) {
-                manualSessionOrientation = 0;
-                sessionDefaults.edit().putBoolean(RemoteOrientation.AUTO_ROTATE, enabled).apply();
+            public int orientationMode() { return RemoteOrientation.mode(sessionDefaults, preferences); }
+            public void setOrientationMode(int mode) {
+                sessionDefaults.edit().putInt(RemoteOrientation.MODE, mode).apply();
                 applySessionOrientation();
             }
-            public int videoRotation() {
-                return getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE ? 90 : 0;
-            }
-            public void rotateVideo() { toggleSessionOrientation(); }
+            public boolean orientationAvailable() { return sessionOrientationControllable(); }
             public void displayResolution(RemoteDisplayResolutions.Mode mode){updateDisplayResolution(mode);}
             public void videoSettings(int field, int value) {
                 RemoteVideoSettings.Values old = MainActivity.this.videoSettings.selection;
@@ -739,9 +725,73 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         pictureInPicture.connected();updatePictureInPicture();
         syncKeyboardCapture();
     }
+    private boolean remoteMacPortrait = false;
+    private void toggleRemoteMacPortrait() {
+        if (!ready || session == null) return;
+        remoteMacPortrait = !remoteMacPortrait;
+        session.remoteDisplayOrientation(selectedDisplay, remoteMacPortrait);
+        toast(remoteMacPortrait ? "已请求远端 Mac 旋转为竖屏 90°" : "已请求远端 Mac 恢复横屏");
+    }
+    private String unlockKey() {
+        return "unlock:" + serverKey() + ":" + connectedRemote;
+    }
+    private void sendUnlockText(String pwd) {
+        if (!ready || session == null || pwd == null || pwd.isEmpty()) return;
+        sendText(pwd);
+        mainHandler.postDelayed(() -> {
+            if (ready && session != null) sendKeyChord(13);
+        }, 120);
+        toast("已一键输入开机密码");
+    }
+    private void sendOrEditUnlockPassword(boolean forceEdit) {
+        if (!ready || session == null || connectedRemote.isEmpty()) return;
+        String saved = "";
+        try { saved = new SecretStore(this).get(unlockKey()); } catch (Exception ignored) { }
+        if (!forceEdit && saved != null && !saved.isEmpty()) {
+            sendUnlockText(saved);
+            return;
+        }
+        android.widget.EditText input = new android.widget.EditText(this);
+        input.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        input.setHint("输入远端 Mac / Win 开机或锁屏密码");
+        if (saved != null && !saved.isEmpty()) input.setText(saved);
+        input.setSelection(input.getText().length());
+        int pad = dp(20);
+        android.widget.FrameLayout box = new android.widget.FrameLayout(this);
+        box.setPadding(pad, dp(10), pad, dp(4));
+        box.addView(input);
+        AlertDialog.Builder b = new AlertDialog.Builder(this)
+                .setTitle("记住开机 / 锁屏密码")
+                .setMessage("保存后点击底部「解锁」即可一键输入并回车，长按「解锁」可随时修改或清除。")
+                .setView(box)
+                .setNegativeButton(L10n.tr("取消"), null)
+                .setPositiveButton("保存并一键输入", (d, w) -> {
+                    String pwd = input.getText().toString();
+                    if (pwd.isEmpty()) return;
+                    try { new SecretStore(this).put(unlockKey(), pwd); } catch (Exception ignored) { }
+                    sendUnlockText(pwd);
+                });
+        if (saved != null && !saved.isEmpty()) {
+            b.setNeutralButton("清除密码", (d, w) -> {
+                try { new SecretStore(this).put(unlockKey(), ""); } catch (Exception ignored) { }
+                toast("已清除已保存的开机密码");
+            });
+        }
+        AlertDialog dlg = b.create();
+        if (dlg.getWindow() != null) {
+            dlg.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE);
+        }
+        dlg.show();
+        input.postDelayed(() -> {
+            input.requestFocus();
+            android.view.inputmethod.InputMethodManager imm = getSystemService(android.view.inputmethod.InputMethodManager.class);
+            if (imm != null) imm.showSoftInput(input, 0);
+        }, 120);
+    }
+
     private void confirmDisconnect(){disconnectDialog=new AlertDialog.Builder(this).setTitle(L10n.tr("断开远程连接？")).setMessage(L10n.tr("断开后将返回首页")).setNegativeButton(L10n.tr("取消"),null).setPositiveButton(L10n.tr("断开连接"),(d,w)->end("")).show();}
     private void end(String reason){
-        manualSessionOrientation = 0;
+        remoteMacPortrait = false;
         releaseKeys();
         dismissPrivacyUnlockDialog();
         if(backgroundSession!=null){BackgroundSession retained=backgroundSession;backgroundSession=null;retained.detach(this);retained.finish(reason);}
@@ -804,7 +854,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
             SharedPreferences.Editor edit = profile.edit().clear();
             if (enabled) {
                 edit.putBoolean("enabled", true);
-                edit.putBoolean(RemoteOrientation.AUTO_ROTATE, RemoteOrientation.enabled(preferences, preferences));
+                edit.putInt(RemoteOrientation.MODE, RemoteOrientation.mode(preferences, preferences));
                 for (String key : new String[]{"relativeMouse", VirtualMousePreference.KEY, MOUSE_BAR_FOLLOWS_POINTER,
                         "gameMode", "nativeTouch", FIXED_PICTURE}) {
                     if (preferences.contains(key)) edit.putBoolean(key, preferences.getBoolean(key, false));
@@ -832,12 +882,14 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         LinearLayout list = section(content, "", MobileUi.SETTINGS_CARD_RADIUS);
         list.setPadding(dp(14), dp(6), dp(14), dp(10));
 
-        Switch autoRotate = new Switch(this);
-        autoRotate.setText(L10n.tr("自动旋转屏幕"));
-        autoRotate.setChecked(RemoteOrientation.enabled(defaults, preferences));
-        autoRotate.setOnCheckedChangeListener((button, checked) ->
-                defaults.edit().putBoolean(RemoteOrientation.AUTO_ROTATE, checked).apply());
-        list.addView(autoRotate, ui.size(-1, 46));
+        ui.gap(list, 8);
+        list.addView(text(L10n.tr("屏幕方向"), 14, false));
+        ui.gap(list, 6);
+        String[] orientations = {RemoteOrientation.label(RemoteOrientation.AUTO),
+                RemoteOrientation.label(RemoteOrientation.LANDSCAPE), RemoteOrientation.label(RemoteOrientation.PORTRAIT)};
+        list.addView(segments(orientations, RemoteOrientation.mode(defaults, preferences), true,
+                index -> defaults.edit().putInt(RemoteOrientation.MODE, index).apply()));
+        ui.gap(list, 10);
         ui.divider(list);
 
         addModeSwitch(list, L10n.tr("相对鼠标模式"), defaults, "relativeMouse", true);
@@ -1342,6 +1394,13 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         if(!canUsePictureInPicture())prepareBackgroundSession(true);
         if(videoSettings.supported&&videoSettings.requestId==0)updateVideoSettings(videoSettings.selection, 0);
         if(foreground&&preferences.getBoolean("networkConsent",false))remoteVersionCheck.connected();
+        mainHandler.postDelayed(()->{
+            if(!ready||session==null||session.isViewOnly()||connectedRemote.isEmpty())return;
+            try{
+                String saved=new SecretStore(this).get(unlockKey());
+                if(saved!=null&&!saved.isEmpty())session.autoUnlock(saved);
+            }catch(Exception ignored){}
+        },700);
     }
     @Override public void ended(String reason){
         if(session!=null){
@@ -1577,6 +1636,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     @Override public void onMultiWindowModeChanged(boolean multiWindow, Configuration config) {
         super.onMultiWindowModeChanged(multiWindow, config);
         applySystemBars();
+        if(controls!=null)controls.refreshOrientationControl();
     }
     // The manifest keeps key dispatch enabled so hardware Back events retain their source.
     @SuppressWarnings("deprecation")
@@ -1589,6 +1649,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         sizePasswordDialog();
         if(privacyDialog instanceof PrivacyConsentDialog)((PrivacyConsentDialog)privacyDialog).updateSize();
         if(controls!=null&&!pictureInPictureUi)controls.post(controls::constrainPanels);
+        if(controls!=null)controls.refreshOrientationControl();
         if(video!=null)video.post(this::updatePictureInPicture);
     }
     private boolean supportsPictureInPicture(){return getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE);}

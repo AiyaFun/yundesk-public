@@ -28,6 +28,9 @@
 #include "runtime/gui_runtime.h"
 #include "screen_capturer.h"
 #include "web_clipboard_protocol.h"
+#ifdef __APPLE__
+#include <CoreGraphics/CoreGraphics.h>
+#endif
 #ifdef __OHOS__
 #include "platform/harmony/input/system_shortcuts.h"
 #endif
@@ -196,9 +199,35 @@ void PeerEventHandler::OnReceiveDataBuffer(
   const auto preview_json =
       (json_str.find("\"deskhub_preview") != std::string::npos ||
        json_str.find("\"yundesk_display_orientation") != std::string::npos ||
-       json_str.find("\"yundesk_display_mouse") != std::string::npos)
+       json_str.find("\"yundesk_display_mouse") != std::string::npos ||
+       json_str.find("\"yundesk_auto_unlock") != std::string::npos)
           ? nlohmann::json::parse(json_str, nullptr, false)
           : nlohmann::json{};
+  if (preview_json.is_object() &&
+      preview_json.value("type", nlohmann::json{}) == "yundesk_auto_unlock") {
+#ifdef __APPLE__
+    if (source_id == runtime->control_data_label_ &&
+        runtime->IsAuthorizedController(remote_id)) {
+      CFDictionaryRef session = CGSessionCopyCurrentDictionary();
+      bool locked = false;
+      if (session) {
+        CFBooleanRef val = static_cast<CFBooleanRef>(
+            CFDictionaryGetValue(session, CFSTR("CGSSessionScreenIsLocked")));
+        locked = (val == kCFBooleanTrue);
+        CFRelease(session);
+      }
+      if (locked) {
+        std::string pwd;
+        try { pwd = preview_json.value("password", std::string{}); } catch (...) {}
+        if (!pwd.empty() && pwd.size() <= 256) {
+          runtime->keyboard_.ApplyRemoteText(remote_id, pwd);
+          runtime->keyboard_.ApplyRemoteText(remote_id, "\n");
+        }
+      }
+    }
+#endif
+    return;
+  }
   if (preview_json.is_object() &&
       preview_json.value("type", nlohmann::json{}) == "deskhub_preview") {
     if (source_id != runtime->control_data_label_ ||

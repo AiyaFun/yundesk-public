@@ -1178,6 +1178,7 @@ struct GuiApplication::StreamView {
   int split_display = -1;
   std::shared_ptr<gui_detail::DisplayWindowFrame> split_frame;
   bool split_has_frame = false;
+  std::chrono::steady_clock::time_point split_move_sent{};
   std::vector<int> subscribed_displays;
   std::chrono::steady_clock::time_point retry_display_subscription{};
 
@@ -3178,6 +3179,11 @@ void GuiApplication::BindStreamCallbacks(StreamView& view) {
         props->connection_status_ != MiniRtcConnectionConnected) return;
     int flag = -1;
     if (kind == 3) {
+      // Coalesce hover moves: each is a reliable frame, and a backlog makes
+      // the remote pointer trail behind the local one.
+      const auto now = std::chrono::steady_clock::now();
+      if (now - view.split_move_sent < std::chrono::milliseconds(8)) return;
+      view.split_move_sent = now;
       flag = static_cast<int>(MouseFlag::move);
     } else if (kind == 1) {
       if (button == 1) flag = static_cast<int>(MouseFlag::left_down);

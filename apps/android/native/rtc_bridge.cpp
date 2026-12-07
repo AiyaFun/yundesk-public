@@ -636,6 +636,32 @@ extern "C" JNIEXPORT jboolean JNICALL JNI_METHOD(nDisplayResolution)(
   return !data.empty() && MiniRtcSendReliableDataFrame(
       s->controller, data.data(), data.size(), kControlStream) == 0;
 }
+extern "C" JNIEXPORT jboolean JNICALL JNI_METHOD(nRemoteDisplayOrientation)(
+    JNIEnv*, jclass, jlong handle, jint display_id, jboolean portrait) {
+  auto* s = From(handle);
+  if (!s || !s->controller || s->stopping || display_id < 0 || display_id >= 8) return false;
+  const std::string data = json{
+      {"type", "yundesk_display_orientation"},
+      {"display_id", display_id},
+      {"mode", portrait ? "portrait" : "landscape"}}.dump();
+  return MiniRtcSendReliableDataFrame(
+      s->controller, data.data(), data.size(), kControlStream) == 0;
+}
+extern "C" JNIEXPORT jboolean JNICALL JNI_METHOD(nAutoUnlock)(
+    JNIEnv* env, jclass, jlong handle, jbyteArray password) {
+  auto* s = From(handle);
+  if (!s || !s->controller || s->stopping || !password) return false;
+  const auto size = env->GetArrayLength(password);
+  if (size <= 0 || size > 256) return false;
+  std::string pwd(size, '\0');
+  env->GetByteArrayRegion(password, 0, size, reinterpret_cast<jbyte*>(pwd.data()));
+  if (env->ExceptionCheck() || pwd.find('\0') != std::string::npos) return false;
+  const std::string data = json{
+      {"type", "yundesk_auto_unlock"},
+      {"password", pwd}}.dump();
+  return MiniRtcSendReliableDataFrame(
+      s->controller, data.data(), data.size(), kControlStream) == 0;
+}
 extern "C" JNIEXPORT jboolean JNICALL JNI_METHOD(nSecureAttention)(JNIEnv*, jclass, jlong handle) {
   auto* s = From(handle);
   if (!s || !s->controller || s->stopping) return false;
