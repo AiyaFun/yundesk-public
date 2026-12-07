@@ -1,0 +1,169 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1680" height="920" viewBox="0 0 1680 920">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#F1F5F9"/>
+      <stop offset="55%" stop-color="#E2E8F0"/>
+      <stop offset="100%" stop-color="#DBEAFE"/>
+    </linearGradient>
+    <linearGradient id="blueBtn" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#2563EB"/>
+      <stop offset="100%" stop-color="#1D4ED8"/>
+    </linearGradient>
+    <linearGradient id="screen1" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0F172A"/>
+      <stop offset="100%" stop-color="#1E293B"/>
+    </linearGradient>
+    <linearGradient id="screen2" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#1E1B4B"/>
+      <stop offset="100%" stop-color="#1E3A8A"/>
+    </linearGradient>
+    <filter id="shadow" x="-10%" y="-10%" width="120%" height="125%">
+      <feDropShadow dx="0" dy="18" stdDeviation="24" flood-color="#0F172A" flood-opacity="0.14"/>
+    </filter>
+    <filter id="cardShadow" x="-10%" y="-10%" width="120%" height="130%">
+      <feDropShadow dx="0" dy="4" stdDeviation="8" flood-color="#0F172A" flood-opacity="0.06"/>
+    </filter>
+  </defs>
+
+  <rect width="1680" height="920" fill="url(#bg)"/>
+  <circle cx="1380" cy="140" r="260" fill="#3B82F6" opacity="0.08"/>
+  <circle cx="200" cy="820" r="240" fill="#6366F1" opacity="0.07"/>
+
+  <!-- Left Window: YunDesk Main Window (Swiss Ceramic White) -->
+  <g filter="url(#shadow)">
+    <rect x="64" y="96" width="520" height="720" rx="22" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.5"/>
+    <!-- macOS traffic lights -->
+    <circle cx="96" cy="126" r="6.5" fill="#FF5F56"/>
+    <circle cx="118" cy="126" r="6.5" fill="#FFBD2E"/>
+    <circle cx="140" cy="126" r="6.5" fill="#27C93F"/>
+    <!-- Brand -->
+    <rect x="92" y="162" width="44" height="44" rx="12" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.5"/>
+    <rect x="102" y="172" width="16" height="14" rx="3" fill="#2563EB"/>
+    <rect x="111" y="181" width="16" height="14" rx="3" fill="#60A5FA" opacity="0.88"/>
+    <text x="148" y="188" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', sans-serif" font-size="24" font-weight="700" fill="#0F172A">YunDesk</text>
+    <text x="148" y="206" font-family="-apple-system, sans-serif" font-size="12" fill="#64748B">v2.0.7 · Self-Hosted</text>
+    <!-- Check Updates pill -->
+    <rect x="446" y="168" width="110" height="32" rx="10" fill="#EFF6FF" stroke="#BFDBFE" stroke-width="1"/>
+    <text x="501" y="189" text-anchor="middle" font-family="-apple-system, sans-serif" font-size="12.5" font-weight="600" fill="#2563EB">Check Updates</text>
+
+    <!-- Local ID Card -->
+    <rect x="92" y="232" width="464" height="88" rx="16" fill="#FFFFFF" filter="url(#cardShadow)" stroke="#E2E8F0" stroke-width="1"/>
+    <text x="114" y="258" font-family="-apple-system, sans-serif" font-size="12" font-weight="600" fill="#64748B">THIS DEVICE ID</text>
+    <text x="114" y="294" font-family="'SF Mono', Menlo, monospace" font-size="28" font-weight="700" fill="#0F172A" letter-spacing="2">888 123 456</text>
+    <rect x="448" y="258" width="88" height="28" rx="14" fill="#ECFDF5"/>
+    <circle cx="465" cy="272" r="4.5" fill="#10B981"/>
+    <text x="477" y="276" font-family="-apple-system, sans-serif" font-size="12" font-weight="600" fill="#059669">Online</text>
+
+    <!-- Remote Connect Box -->
+    <rect x="92" y="340" width="464" height="122" rx="16" fill="#FFFFFF" filter="url(#cardShadow)" stroke="#E2E8F0" stroke-width="1"/>
+    <text x="114" y="368" font-family="-apple-system, sans-serif" font-size="12" font-weight="600" fill="#64748B">REMOTE CONTROL</text>
+    <rect x="114" y="384" width="314" height="52" rx="12" fill="#F1F5F9" stroke="#CBD5E1" stroke-width="1.2"/>
+    <text x="134" y="417" font-family="'SF Mono', Menlo, monospace" font-size="22" font-weight="600" fill="#0F172A" letter-spacing="1.5">999 666 888</text>
+    <rect x="438" y="384" width="98" height="52" rx="12" fill="url(#blueBtn)"/>
+    <text x="487" y="416" text-anchor="middle" font-family="-apple-system, sans-serif" font-size="15" font-weight="700" fill="#FFFFFF">Connect</text>
+
+    <!-- Recent Devices -->
+    <text x="96" y="500" font-family="-apple-system, sans-serif" font-size="13" font-weight="700" fill="#334155">RECENT DEVICES</text>
+    <!-- Card 1 -->
+    <rect x="92" y="518" width="222" height="132" rx="16" fill="#FFFFFF" filter="url(#cardShadow)" stroke="#E2E8F0" stroke-width="1"/>
+    <rect x="104" y="530" width="198" height="72" rx="10" fill="url(#screen1)"/>
+    <rect x="116" y="542" width="70" height="8" rx="4" fill="#38BDF8" opacity="0.8"/>
+    <rect x="116" y="558" width="120" height="6" rx="3" fill="#94A3B8" opacity="0.5"/>
+    <rect x="116" y="572" width="90" height="6" rx="3" fill="#94A3B8" opacity="0.4"/>
+    <rect x="234" y="538" width="58" height="20" rx="10" fill="#0F172A" opacity="0.78"/>
+    <circle cx="246" cy="548" r="3.5" fill="#34D399"/>
+    <text x="255" y="552" font-family="-apple-system, sans-serif" font-size="10" font-weight="600" fill="#6EE7B7">Online</text>
+    <text x="108" y="624" font-family="-apple-system, sans-serif" font-size="14" font-weight="700" fill="#0F172A">MacBook Pro</text>
+    <text x="108" y="640" font-family="'SF Mono', monospace" font-size="11" fill="#64748B">999 666 888 · Dual</text>
+
+    <!-- Card 2 -->
+    <rect x="334" y="518" width="222" height="132" rx="16" fill="#FFFFFF" filter="url(#cardShadow)" stroke="#E2E8F0" stroke-width="1"/>
+    <rect x="346" y="530" width="198" height="72" rx="10" fill="url(#screen2)"/>
+    <rect x="358" y="542" width="84" height="8" rx="4" fill="#A78BFA" opacity="0.85"/>
+    <rect x="358" y="558" width="136" height="6" rx="3" fill="#CBD5E1" opacity="0.5"/>
+    <rect x="476" y="538" width="58" height="20" rx="10" fill="#0F172A" opacity="0.78"/>
+    <circle cx="488" cy="548" r="3.5" fill="#34D399"/>
+    <text x="497" y="552" font-family="-apple-system, sans-serif" font-size="10" font-weight="600" fill="#6EE7B7">Online</text>
+    <text x="350" y="624" font-family="-apple-system, sans-serif" font-size="14" font-weight="700" fill="#0F172A">Windows Studio</text>
+    <text x="350" y="640" font-family="'SF Mono', monospace" font-size="11" fill="#64748B">777 555 333</text>
+
+    <!-- Feature pill footer -->
+    <rect x="92" y="680" width="464" height="106" rx="14" fill="#EFF6FF" stroke="#DBEAFE" stroke-width="1"/>
+    <text x="114" y="710" font-family="-apple-system, sans-serif" font-size="13" font-weight="700" fill="#1E40AF">Zero-Click Voice · In-Window 50/50 Dual Screen</text>
+    <text x="114" y="734" font-family="-apple-system, sans-serif" font-size="12" fill="#3B82F6">Press Option for macOS voice bridge · Instant display switching</text>
+    <text x="114" y="758" font-family="-apple-system, sans-serif" font-size="12" fill="#64748B">Powered by CrossDesk (GPL-3.0) · 100% Self-Hostable</text>
+  </g>
+
+  <!-- Right Window: In-Window 50/50 Side-by-Side Dual-Screen Session -->
+  <g filter="url(#shadow)" transform="translate(96, -24)">
+    <rect x="520" y="138" width="1020" height="710" rx="22" fill="#0B1120" stroke="#334155" stroke-width="1.5"/>
+    <!-- Window Titlebar -->
+    <rect x="520" y="138" width="1020" height="44" rx="22" fill="#111827"/>
+    <rect x="520" y="160" width="1020" height="22" fill="#111827"/>
+    <circle cx="548" cy="160" r="6" fill="#FF5F56"/>
+    <circle cx="568" cy="160" r="6" fill="#FFBD2E"/>
+    <circle cx="588" cy="160" r="6" fill="#27C93F"/>
+    <text x="618" y="165" font-family="-apple-system, sans-serif" font-size="13" font-weight="600" fill="#E2E8F0">MacBook Pro (999 666 888) — In-Window Dual Screen 50% / 50%</text>
+
+    <!-- Floating Quick-Switcher Bar -->
+    <rect x="780" y="196" width="500" height="40" rx="20" fill="#1E293B" stroke="#475569" stroke-width="1"/>
+    <rect x="790" y="202" width="110" height="28" rx="14" fill="#334155"/>
+    <text x="845" y="220" text-anchor="middle" font-family="-apple-system, sans-serif" font-size="12" font-weight="600" fill="#E2E8F0">Display 1</text>
+    <rect x="908" y="202" width="110" height="28" rx="14" fill="#334155"/>
+    <text x="963" y="220" text-anchor="middle" font-family="-apple-system, sans-serif" font-size="12" font-weight="600" fill="#E2E8F0">Display 2</text>
+    <rect x="1026" y="202" width="136" height="28" rx="14" fill="#2563EB"/>
+    <text x="1094" y="220" text-anchor="middle" font-family="-apple-system, sans-serif" font-size="12" font-weight="700" fill="#FFFFFF">Dual 50% / 50%</text>
+    <text x="1220" y="220" text-anchor="middle" font-family="-apple-system, sans-serif" font-size="12" font-weight="600" fill="#94A3B8">🎙️ Voice</text>
+
+    <!-- Left 50% Display Pane (Code Editor) -->
+    <rect x="540" y="252" width="484" height="574" rx="14" fill="url(#screen1)" stroke="#2563EB" stroke-width="1.5"/>
+    <rect x="556" y="268" width="96" height="24" rx="12" fill="#2563EB" opacity="0.9"/>
+    <text x="604" y="284" text-anchor="middle" font-family="-apple-system, sans-serif" font-size="11" font-weight="700" fill="#FFFFFF">Display 1 · 50%</text>
+    <!-- Fake code lines -->
+    <rect x="564" y="316" width="180" height="10" rx="5" fill="#60A5FA" opacity="0.85"/>
+    <rect x="584" y="342" width="260" height="9" rx="4.5" fill="#94A3B8" opacity="0.55"/>
+    <rect x="584" y="366" width="210" height="9" rx="4.5" fill="#34D399" opacity="0.7"/>
+    <rect x="584" y="390" width="310" height="9" rx="4.5" fill="#94A3B8" opacity="0.45"/>
+    <rect x="604" y="414" width="240" height="9" rx="4.5" fill="#F472B6" opacity="0.7"/>
+    <rect x="604" y="438" width="290" height="9" rx="4.5" fill="#CBD5E1" opacity="0.45"/>
+    <rect x="564" y="476" width="150" height="10" rx="5" fill="#60A5FA" opacity="0.85"/>
+    <rect x="584" y="502" width="330" height="9" rx="4.5" fill="#94A3B8" opacity="0.5"/>
+    <rect x="584" y="526" width="270" height="9" rx="4.5" fill="#FBBF24" opacity="0.7"/>
+    <rect x="584" y="550" width="220" height="9" rx="4.5" fill="#94A3B8" opacity="0.4"/>
+    <!-- Terminal area -->
+    <rect x="560" y="612" width="444" height="192" rx="10" fill="#020617" stroke="#1E293B" stroke-width="1"/>
+    <text x="578" y="642" font-family="'SF Mono', Menlo, monospace" font-size="13" fill="#34D399">$ xmake build crossdesk</text>
+    <text x="578" y="668" font-family="'SF Mono', Menlo, monospace" font-size="12.5" fill="#94A3B8">[100%]: build ok · 60 FPS · 12ms latency</text>
+    <text x="578" y="694" font-family="'SF Mono', Menlo, monospace" font-size="12.5" fill="#60A5FA">Dual-screen side-by-side active (hover enabled)</text>
+
+    <!-- Right 50% Display Pane (Interactive Browser / Preview) -->
+    <rect x="1036" y="252" width="484" height="574" rx="14" fill="url(#screen2)" stroke="#38BDF8" stroke-width="1.5"/>
+    <rect x="1052" y="268" width="144" height="24" rx="12" fill="#0EA5E9" opacity="0.92"/>
+    <text x="1124" y="284" text-anchor="middle" font-family="-apple-system, sans-serif" font-size="11" font-weight="700" fill="#FFFFFF">Display 2 · 50% · Interactive</text>
+    <!-- Browser card -->
+    <rect x="1056" y="312" width="444" height="492" rx="12" fill="#F8FAFC"/>
+    <rect x="1056" y="312" width="444" height="38" rx="12" fill="#E2E8F0"/>
+    <rect x="1080" y="322" width="260" height="18" rx="9" fill="#FFFFFF"/>
+    <text x="1096" y="335" font-family="-apple-system, sans-serif" font-size="10.5" fill="#64748B">https://github.com/AiyaFun/yundesk-public</text>
+    <!-- Dashboard cards inside right pane -->
+    <rect x="1078" y="370" width="400" height="110" rx="12" fill="#EFF6FF" stroke="#BFDBFE" stroke-width="1"/>
+    <text x="1100" y="404" font-family="-apple-system, sans-serif" font-size="18" font-weight="700" fill="#1E3A8A">Direct Mouse &amp; Hover Control</text>
+    <text x="1100" y="432" font-family="-apple-system, sans-serif" font-size="12.5" fill="#3B82F6">Both left &amp; right displays are fully interactive</text>
+    <text x="1100" y="454" font-family="-apple-system, sans-serif" font-size="12" fill="#64748B">Pre-scaled rendering · Low CPU &amp; RAM</text>
+
+    <rect x="1078" y="500" width="190" height="130" rx="12" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1"/>
+    <text x="1098" y="534" font-family="-apple-system, sans-serif" font-size="12" font-weight="600" fill="#64748B">LATENCY</text>
+    <text x="1098" y="578" font-family="-apple-system, sans-serif" font-size="34" font-weight="800" fill="#0F172A">12 ms</text>
+    <text x="1098" y="608" font-family="-apple-system, sans-serif" font-size="12" fill="#10B981">MiniRTC Hardware</text>
+
+    <rect x="1288" y="500" width="190" height="130" rx="12" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1"/>
+    <text x="1308" y="534" font-family="-apple-system, sans-serif" font-size="12" font-weight="600" fill="#64748B">DISPLAY SWITCH</text>
+    <text x="1308" y="578" font-family="-apple-system, sans-serif" font-size="34" font-weight="800" fill="#2563EB">Instant</text>
+    <text x="1308" y="608" font-family="-apple-system, sans-serif" font-size="12" fill="#64748B">Cached SCK + IDR</text>
+
+    <rect x="1078" y="650" width="400" height="130" rx="12" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1"/>
+    <text x="1098" y="684" font-family="-apple-system, sans-serif" font-size="14" font-weight="700" fill="#0F172A">GPL-3.0 Open Source · Built on CrossDesk</text>
+    <text x="1098" y="712" font-family="-apple-system, sans-serif" font-size="12" fill="#475569">macOS · Windows · Android · iOS</text>
+    <text x="1098" y="738" font-family="-apple-system, sans-serif" font-size="12" fill="#64748B">Self-hosted signaling, TURN relay &amp; Ed25519 OTA</text>
+  </g>
+</svg>
