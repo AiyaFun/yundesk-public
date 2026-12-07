@@ -53,7 +53,31 @@ Massive respect and heartfelt thanks to [@kunkundi](https://github.com/kunkundi)
 
 ---
 
-## 🚀 Self-Hosted Deployment Guide
+## 🤖 AI One-Click Self-Hosted Server Deployment
+
+> **Important**: YunDesk **does NOT include any public or shared cloud server**. You must deploy your own signaling + TURN relay server on your own VPS (a basic 1C1G/2C2G Linux server works great), then enter your server IP and port `9099` in **YunDesk → Settings → Server**.
+
+Copy the prompt below into **Claude Code / Cursor / Antigravity / Codex** to deploy your own server in ~3 minutes:
+
+````markdown
+Help me deploy my own private YunDesk (CrossDesk-compatible) signaling + TURN server on my Linux VPS:
+- Server SSH: root@<YOUR_VPS_IP>
+- Public IP: <YOUR_VPS_IP>
+
+Requirements:
+1. Install and configure `crossdesk-server` (from https://github.com/kunkundi/crossdesk-server) and `coturn` as native `systemd` services (no Docker required).
+2. Generate a strong random `COTURN_AUTH_SECRET` and self-signed TLS certificates for signaling.
+3. Configure ports:
+   - Signaling: `9099/TCP`
+   - STUN/TURN: `3478/TCP+UDP`
+   - TURN relay range: `50000-60000/UDP`
+4. Enable both services on boot, verify `systemctl status` and listening ports (`ss -tulpn`), and remind me which ports to open in my cloud firewall.
+5. At the end, print the exact Server IP and Port (`9099`) for me to enter in YunDesk Settings.
+````
+
+---
+
+## 🚀 Manual Self-Hosted Deployment & Build Guide
 
 This public repository contains **zero hardcoded personal servers, keys, or secrets**.
 
