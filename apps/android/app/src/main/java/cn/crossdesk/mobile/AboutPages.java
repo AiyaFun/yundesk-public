@@ -34,6 +34,7 @@ final class AboutPages {
         checkButton=ui.action(L10n.tr("检查更新"),BLUE,activity::checkAppUpdates);version.addView(checkButton);renderUpdates();ui.gap(content,28);
         if(catalog==null){unavailable(content);return;}
         LinearLayout links=activity.section(content,"");
+        activity.link(links,"致敬原项目 CrossDesk (GPL-3.0)","kunkundi/crossdesk",()->open("https://github.com/kunkundi/crossdesk"));ui.divider(links);
         activity.link(links,L10n.tr("软件许可"),"",()->component(catalog.find("crossdesk"),this::show));ui.divider(links);
         activity.link(links,L10n.tr("开源组件"),"",this::components);ui.divider(links);
         activity.link(links,L10n.tr("源码与构建说明"),"",this::source);
