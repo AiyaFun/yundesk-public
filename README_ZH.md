@@ -54,28 +54,23 @@
 
 ---
 
-## 🤖 AI 一键自建服务端（零门槛，约 3 分钟搞定）
+## 🤖 一键 / AI 自建 YunDesk 私有服务端（约 1 分钟搞定）
 
-> **重要说明**：YunDesk **不提供任何公共/共享中转服务器**，所有安装包默认不绑定任何云节点。请先在自己的 Linux 云服务器（任意 1核1G / 2核2G 轻量应用服务器即可）上部署私有服务端，然后打开客户端 **设置 → 服务器**，填入你的服务器 IP 和端口 `9099` 即可使用！
+> **重要说明**：YunDesk **不提供任何公共/共享中转服务器**，所有安装包默认不绑定任何云节点。请先在自己的 Linux 云服务器（任意 1核1G / 2核2G Debian / Ubuntu 轻量服务器即可）部署私有服务端，然后打开客户端 **设置 → 服务器**，填入你的服务器 IP 和端口 `9099` 即可使用！
 
-直接把下面这段提示词复制发给 **Claude Code / Cursor / Antigravity / Codex**，让 AI 帮你全自动部署：
+### 方式一：服务器一行命令直接装（Debian / Ubuntu `amd64`，原生 systemd，免 Docker）
+```bash
+curl -fsSL https://raw.githubusercontent.com/AiyaFun/yundesk-public/main/deploy/install-yundesk-server.sh | sudo bash -s -- <你的服务器公网IP>
+```
 
+### 方式二：直接复制发给 AI 助手全自动部署（Claude Code / Cursor / Antigravity / Codex）
 ````markdown
-请帮我在我的 Linux 云服务器上部署一套私有 YunDesk（兼容 CrossDesk）信令 + TURN 中继服务端：
-- 服务器 SSH：root@<你的服务器公网IP>
-- 公网 IP：<你的服务器公网IP>
-
-部署要求：
-1. 参考 https://github.com/kunkundi/crossdesk-server，使用原生 systemd 服务部署 `crossdesk-server` 与 `coturn`（无需 Docker，内存占用极低）。
-2. 自动生成随机强密码 `COTURN_AUTH_SECRET` 以及信令所需的 TLS 证书。
-3. 端口配置：
-   - 信令端口：`9099/TCP`
-   - STUN/TURN 端口：`3478/TCP+UDP`
-   - TURN 媒体中继端口段：`50000-60000/UDP`
-4. 设置开机自启，检查 `systemctl status` 和端口监听状态（`ss -tulpn`），并提醒我在云厂商防火墙放行对应端口。
-5. 部署完成后，直接告诉我填入 YunDesk 客户端「设置 → 服务器」的地址与端口（`9099`）。
+请帮我在我的 Linux 云服务器（`root@<你的服务器公网IP>`）上一键部署私有 YunDesk 服务端：
+1. 登录服务器执行 YunDesk 官方一键安装脚本：
+   `curl -fsSL https://raw.githubusercontent.com/AiyaFun/yundesk-public/main/deploy/install-yundesk-server.sh | sudo bash -s -- <你的服务器公网IP>`
+2. 检查 `yundesk-server`（`9099/TCP`）和 `coturn`（`3478/TCP+UDP`、`50000-60000/UDP`）是否均已正常运行并监听端口（`systemctl status yundesk-server coturn` 与 `ss -tulpn`）。
+3. 提醒我在云厂商防火墙放行上述端口，并把填入 YunDesk 客户端「设置 → 服务器」的地址与端口（`9099`）发给我。
 ````
-
 ---
 
 ## 🚀 手动自建与源码编译指南
