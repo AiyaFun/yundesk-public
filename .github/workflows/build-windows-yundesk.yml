@@ -1,0 +1,47 @@
+name: Build YunDesk Windows x64
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version number'
+        required: false
+        default: '2.0.7'
+  push:
+    paths:
+      - '.github/workflows/build-windows-yundesk.yml'
+
+jobs:
+  build-windows-x64:
+    runs-on: windows-2022
+    env:
+      VERSION_NUM: ${{ inputs.version || '2.0.7' }}
+      XMAKE_MIN_VERSION: "3.1.1"
+      XMAKE_GLOBALDIR: D:\xmake_global
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v5
+
+      - name: Initialize submodules
+        run: git submodule update --init --recursive
+
+      - name: Ensure minimum Xmake version
+        uses: ./.github/actions/ensure-xmake
+        with:
+          minimum-version: ${{ env.XMAKE_MIN_VERSION }}
+
+      - name: Build and package Windows x64 installer
+        shell: pwsh
+        run: |
+          xmake f -v -p windows -a x64 -m release --CROSSDESK_VERSION=$env:VERSION_NUM --CROSSDESK_PORTABLE=false --USE_CUDA=false -y
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          xmake b -vy crossdesk
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ./apps/desktop/scripts/windows/pkg.ps1 -Version $env:VERSION_NUM -Arch x64
+
+      - name: Upload Windows x64 installer
+        uses: actions/upload-artifact@v6
+        with:
+          name: yundesk-win-x64-${{ env.VERSION_NUM }}
+          path: ${{ github.workspace }}/apps/desktop/scripts/windows/*.exe
+          if-no-files-found: error
