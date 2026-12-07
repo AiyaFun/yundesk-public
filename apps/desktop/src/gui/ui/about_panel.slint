@@ -208,6 +208,10 @@ export component AboutPanel inherits SettingsDialog {
                         : GalleryStrings.texts[142];
                     color: WorkbenchStyle.text; font-size: 13px; wrap: word-wrap;
                 }
+                AboutNavigationRow {
+                    title: "Based on CrossDesk (kunkundi/crossdesk) · GPL-3.0"; external: true;
+                    clicked => { root.open-link("https://github.com/kunkundi/crossdesk"); }
+                }
                 AboutNavigationRow { title: AboutStrings.view-source; external: true; clicked => { root.open-link(root.source-url); } }
                 AboutNavigationRow {
                     title: GalleryStrings.texts[143]; external: true;
