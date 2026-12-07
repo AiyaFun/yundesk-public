@@ -121,6 +121,9 @@ struct ThirdPartyLicensesView: View {
             case .success(let catalog):
                 if let application = catalog.components.first(where: { $0.id == "crossdesk" }) {
                     Section {
+                        Link(destination: URL(string: "https://github.com/kunkundi/crossdesk")!) {
+                            LabeledContent("致敬原项目 CrossDesk (GPL-3.0)", value: "kunkundi/crossdesk")
+                        }
                         NavigationLink(NSLocalizedString("软件许可", comment: "")) {
                             ComponentLicenseView(component: application)
                         }
