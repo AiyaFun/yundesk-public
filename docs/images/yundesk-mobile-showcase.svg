@@ -1,0 +1,120 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 1600 900">
+  <defs>
+    <linearGradient id="mbg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#F8FAFC"/>
+      <stop offset="50%" stop-color="#E2E8F0"/>
+      <stop offset="100%" stop-color="#DBEAFE"/>
+    </linearGradient>
+    <linearGradient id="mblue" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#2563EB"/>
+      <stop offset="100%" stop-color="#1D4ED8"/>
+    </linearGradient>
+    <filter id="mshadow" x="-10%" y="-10%" width="125%" height="125%">
+      <feDropShadow dx="0" dy="20" stdDeviation="24" flood-color="#0F172A" flood-opacity="0.16"/>
+    </filter>
+  </defs>
+
+  <rect width="1600" height="900" fill="url(#mbg)"/>
+
+  <!-- Left Phone (Portrait): YunDesk Mobile Home -->
+  <g filter="url(#mshadow)">
+    <rect x="96" y="78" width="380" height="744" rx="46" fill="#0F172A"/>
+    <rect x="110" y="92" width="352" height="716" rx="36" fill="#F8FAFC"/>
+    <!-- Dynamic Island -->
+    <rect x="234" y="106" width="104" height="24" rx="12" fill="#0F172A"/>
+    <!-- Top bar -->
+    <rect x="132" y="152" width="34" height="34" rx="9" fill="#FFFFFF" stroke="#E2E8F0"/>
+    <rect x="139" y="159" width="12" height="11" rx="2.5" fill="#2563EB"/>
+    <rect x="146" y="166" width="12" height="11" rx="2.5" fill="#60A5FA"/>
+    <text x="176" y="176" font-family="-apple-system, sans-serif" font-size="20" font-weight="800" fill="#0F172A">YunDesk</text>
+    <rect x="342" y="154" width="98" height="30" rx="10" fill="#EFF6FF"/>
+    <text x="391" y="173" text-anchor="middle" font-family="-apple-system, sans-serif" font-size="11.5" font-weight="700" fill="#2563EB">Check Update</text>
+
+    <!-- Connect card -->
+    <rect x="132" y="206" width="308" height="132" rx="18" fill="#FFFFFF" stroke="#E2E8F0"/>
+    <text x="150" y="234" font-family="-apple-system, sans-serif" font-size="11.5" font-weight="700" fill="#64748B">REMOTE DEVICE ID</text>
+    <rect x="150" y="248" width="272" height="44" rx="12" fill="#F1F5F9"/>
+    <text x="166" y="277" font-family="'SF Mono', monospace" font-size="20" font-weight="700" fill="#0F172A">999 666 888</text>
+    <rect x="150" y="302" width="272" height="24" rx="8" fill="url(#mblue)"/>
+    <text x="286" y="318" text-anchor="middle" font-family="-apple-system, sans-serif" font-size="12" font-weight="700" fill="#FFFFFF">Connect Now</text>
+
+    <!-- Recent cards -->
+    <text x="136" y="372" font-family="-apple-system, sans-serif" font-size="12" font-weight="700" fill="#334155">RECENT DEVICES</text>
+    <rect x="132" y="388" width="308" height="118" rx="16" fill="#FFFFFF" stroke="#E2E8F0"/>
+    <rect x="144" y="400" width="120" height="94" rx="10" fill="#0F172A"/>
+    <rect x="154" y="412" width="60" height="6" rx="3" fill="#38BDF8"/>
+    <rect x="154" y="426" width="84" height="5" rx="2.5" fill="#94A3B8" opacity="0.6"/>
+    <text x="280" y="426" font-family="-apple-system, sans-serif" font-size="15" font-weight="700" fill="#0F172A">MacBook Pro</text>
+    <text x="280" y="446" font-family="'SF Mono', monospace" font-size="11.5" fill="#64748B">999 666 888</text>
+    <rect x="280" y="460" width="66" height="22" rx="11" fill="#ECFDF5"/>
+    <circle cx="294" cy="471" r="3.5" fill="#10B981"/>
+    <text x="303" y="475" font-family="-apple-system, sans-serif" font-size="11" font-weight="700" fill="#059669">Online</text>
+
+    <rect x="132" y="522" width="308" height="118" rx="16" fill="#FFFFFF" stroke="#E2E8F0"/>
+    <rect x="144" y="534" width="120" height="94" rx="10" fill="#1E1B4B"/>
+    <rect x="154" y="546" width="68" height="6" rx="3" fill="#A78BFA"/>
+    <rect x="154" y="560" width="90" height="5" rx="2.5" fill="#CBD5E1" opacity="0.6"/>
+    <text x="280" y="560" font-family="-apple-system, sans-serif" font-size="15" font-weight="700" fill="#0F172A">Mac Mini Host</text>
+    <text x="280" y="580" font-family="'SF Mono', monospace" font-size="11.5" fill="#64748B">888 123 456</text>
+    <rect x="280" y="594" width="66" height="22" rx="11" fill="#ECFDF5"/>
+    <circle cx="294" cy="605" r="3.5" fill="#10B981"/>
+    <text x="303" y="609" font-family="-apple-system, sans-serif" font-size="11" font-weight="700" fill="#059669">Online</text>
+
+    <text x="286" y="704" text-anchor="middle" font-family="-apple-system, sans-serif" font-size="12" font-weight="600" fill="#2563EB">Android (12 MB) · iOS Native</text>
+    <text x="286" y="726" text-anchor="middle" font-family="-apple-system, sans-serif" font-size="11" fill="#64748B">Auto-IME on remote text fields</text>
+  </g>
+
+  <!-- Right Phone (Landscape): Remote Session + Bottom Quick-Action Dock -->
+  <g filter="url(#mshadow)">
+    <rect x="548" y="176" width="960" height="548" rx="46" fill="#0F172A"/>
+    <rect x="564" y="192" width="928" height="516" rx="34" fill="#111827"/>
+
+    <!-- Simulated macOS Remote Desktop Stream -->
+    <rect x="580" y="208" width="896" height="484" rx="24" fill="#0F172A"/>
+    <!-- Top menu bar -->
+    <rect x="580" y="208" width="896" height="28" rx="12" fill="#1E293B"/>
+    <text x="606" y="226" font-family="-apple-system, sans-serif" font-size="11.5" font-weight="600" fill="#E2E8F0">Finder   File   Edit   View   Window</text>
+    <text x="1450" y="226" text-anchor="end" font-family="-apple-system, sans-serif" font-size="11.5" fill="#94A3B8">60 FPS · 14 ms</text>
+
+    <!-- Remote IDE Window -->
+    <rect x="614" y="254" width="520" height="340" rx="14" fill="#1E293B" stroke="#334155"/>
+    <circle cx="634" cy="272" r="5" fill="#FF5F56"/>
+    <circle cx="650" cy="272" r="5" fill="#FFBD2E"/>
+    <circle cx="666" cy="272" r="5" fill="#27C93F"/>
+    <rect x="636" y="298" width="200" height="9" rx="4.5" fill="#60A5FA"/>
+    <rect x="656" y="322" width="280" height="8" rx="4" fill="#94A3B8" opacity="0.6"/>
+    <rect x="656" y="344" width="240" height="8" rx="4" fill="#34D399" opacity="0.8"/>
+    <rect x="656" y="366" width="320" height="8" rx="4" fill="#94A3B8" opacity="0.5"/>
+    <rect x="636" y="400" width="476" height="172" rx="10" fill="#020617"/>
+    <text x="654" y="432" font-family="'SF Mono', monospace" font-size="13" fill="#34D399">$ git clone --recursive yundesk-public</text>
+    <text x="654" y="460" font-family="'SF Mono', monospace" font-size="12" fill="#94A3B8">Tap any text field → Auto-opens mobile IME</text>
+    <text x="654" y="488" font-family="'SF Mono', monospace" font-size="12" fill="#60A5FA">Instant display switch (1/2) · Full-screen rotation</text>
+
+    <!-- Side preview card -->
+    <rect x="1156" y="254" width="292" height="340" rx="14" fill="#F8FAFC"/>
+    <text x="1178" y="292" font-family="-apple-system, sans-serif" font-size="16" font-weight="800" fill="#0F172A">Mobile Quick Dock</text>
+    <text x="1178" y="320" font-family="-apple-system, sans-serif" font-size="12.5" fill="#475569">• 1-tap screen switching</text>
+    <text x="1178" y="346" font-family="-apple-system, sans-serif" font-size="12.5" fill="#475569">• Auto-IME on text cursor</text>
+    <text x="1178" y="372" font-family="-apple-system, sans-serif" font-size="12.5" fill="#475569">• Full-screen UI rotation</text>
+    <text x="1178" y="398" font-family="-apple-system, sans-serif" font-size="12.5" fill="#475569">• Collapsible glass dock</text>
+    <rect x="1178" y="428" width="248" height="44" rx="12" fill="#EFF6FF" stroke="#BFDBFE"/>
+    <text x="1302" y="455" text-anchor="middle" font-family="-apple-system, sans-serif" font-size="13" font-weight="700" fill="#2563EB">Android &amp; iOS Native</text>
+
+    <!-- Bottom Floating Quick-Action Dock -->
+    <rect x="706" y="618" width="644" height="54" rx="27" fill="#1E293B" opacity="0.95" stroke="#475569" stroke-width="1.2"/>
+    <rect x="720" y="628" width="84" height="34" rx="17" fill="#2563EB"/>
+    <text x="762" y="650" text-anchor="middle" font-family="-apple-system, sans-serif" font-size="13" font-weight="700" fill="#FFFFFF">Keyboard</text>
+    <rect x="814" y="628" width="76" height="34" rx="17" fill="#334155"/>
+    <text x="852" y="650" text-anchor="middle" font-family="-apple-system, sans-serif" font-size="13" font-weight="600" fill="#E2E8F0">Mouse</text>
+    <rect x="900" y="628" width="96" height="34" rx="17" fill="#334155"/>
+    <text x="948" y="650" text-anchor="middle" font-family="-apple-system, sans-serif" font-size="13" font-weight="600" fill="#E2E8F0">Switch 1/2</text>
+    <rect x="1006" y="628" width="76" height="34" rx="17" fill="#334155"/>
+    <text x="1044" y="650" text-anchor="middle" font-family="-apple-system, sans-serif" font-size="13" font-weight="600" fill="#E2E8F0">Rotate</text>
+    <rect x="1092" y="628" width="94" height="34" rx="17" fill="#334155"/>
+    <text x="1139" y="650" text-anchor="middle" font-family="-apple-system, sans-serif" font-size="13" font-weight="600" fill="#E2E8F0">View Only</text>
+    <rect x="1196" y="628" width="74" height="34" rx="17" fill="#334155"/>
+    <text x="1233" y="650" text-anchor="middle" font-family="-apple-system, sans-serif" font-size="13" font-weight="600" fill="#E2E8F0">More</text>
+    <rect x="1280" y="628" width="54" height="34" rx="17" fill="#334155"/>
+    <text x="1307" y="650" text-anchor="middle" font-family="-apple-system, sans-serif" font-size="14" font-weight="700" fill="#CBD5E1">▾</text>
+  </g>
+</svg>
