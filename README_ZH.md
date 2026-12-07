@@ -63,7 +63,7 @@
 curl -fsSL https://raw.githubusercontent.com/AiyaFun/yundesk-public/main/deploy/install-yundesk-server.sh | sudo bash -s -- <你的服务器公网IP>
 ```
 
-### 方式二：直接复制发给 AI 助手全自动部署（Claude Code / Cursor / Antigravity / Codex）
+### 方式二：直接复制发给 AI 助手全自动部署（Claude Code / Qiao / Antigravity / Codex）
 ````markdown
 请帮我在我的 Linux 云服务器（`root@<你的服务器公网IP>`）上一键部署私有 YunDesk 服务端：
 1. 登录服务器执行 YunDesk 官方一键安装脚本：
