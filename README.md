@@ -53,28 +53,23 @@ Massive respect and heartfelt thanks to [@kunkundi](https://github.com/kunkundi)
 
 ---
 
-## 🤖 AI One-Click Self-Hosted Server Deployment
+## 🤖 One-Click / AI Self-Hosted YunDesk Server Deployment
 
-> **Important**: YunDesk **does NOT include any public or shared cloud server**. You must deploy your own signaling + TURN relay server on your own VPS (a basic 1C1G/2C2G Linux server works great), then enter your server IP and port `9099` in **YunDesk → Settings → Server**.
+> **Important**: YunDesk **does NOT include any public or shared cloud server**. Deploy your own private YunDesk server on any Linux VPS (1C1G / 2C2G Debian or Ubuntu) in ~1 minute, then enter your IP & port `9099` in **YunDesk → Settings → Server**.
 
-Copy the prompt below into **Claude Code / Cursor / Antigravity / Codex** to deploy your own server in ~3 minutes:
+### Option 1: One-Line Shell Command (Debian / Ubuntu `amd64`)
+```bash
+curl -fsSL https://raw.githubusercontent.com/AiyaFun/yundesk-public/main/deploy/install-yundesk-server.sh | sudo bash -s -- <YOUR_VPS_IP>
+```
 
+### Option 2: Paste into Your AI Coding Assistant (Claude Code / Cursor / Antigravity / Codex)
 ````markdown
-Help me deploy my own private YunDesk (CrossDesk-compatible) signaling + TURN server on my Linux VPS:
-- Server SSH: root@<YOUR_VPS_IP>
-- Public IP: <YOUR_VPS_IP>
-
-Requirements:
-1. Install and configure `crossdesk-server` (from https://github.com/kunkundi/crossdesk-server) and `coturn` as native `systemd` services (no Docker required).
-2. Generate a strong random `COTURN_AUTH_SECRET` and self-signed TLS certificates for signaling.
-3. Configure ports:
-   - Signaling: `9099/TCP`
-   - STUN/TURN: `3478/TCP+UDP`
-   - TURN relay range: `50000-60000/UDP`
-4. Enable both services on boot, verify `systemctl status` and listening ports (`ss -tulpn`), and remind me which ports to open in my cloud firewall.
-5. At the end, print the exact Server IP and Port (`9099`) for me to enter in YunDesk Settings.
+Help me deploy my own private YunDesk server on my Linux VPS (`root@<YOUR_VPS_IP>`):
+1. SSH into my server and run the official YunDesk one-click installer:
+   `curl -fsSL https://raw.githubusercontent.com/AiyaFun/yundesk-public/main/deploy/install-yundesk-server.sh | sudo bash -s -- <YOUR_VPS_IP>`
+2. Verify both `yundesk-server` (`9099/TCP`) and `coturn` (`3478/TCP+UDP`, `50000-60000/UDP`) are active and listening (`systemctl status yundesk-server coturn` and `ss -tulpn`).
+3. Remind me which ports to open in my cloud firewall and give me the exact Server IP + Port (`9099`) to enter in the YunDesk app Settings.
 ````
-
 ---
 
 ## 🚀 Manual Self-Hosted Deployment & Build Guide
