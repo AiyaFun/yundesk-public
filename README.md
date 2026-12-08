@@ -5,8 +5,8 @@
   <p>Built on the extraordinary open-source project <a href="https://github.com/kunkundi/crossdesk">CrossDesk</a> (GPL-3.0)</p>
   <p><a href="README.md">English</a> · <a href="README_ZH.md">简体中文</a> · <a href="README_JA.md">日本語</a> · <a href="README_RU.md">Русский</a></p>
   <p>
-    <a href="https://github.com/AiyaFun/yundesk-public/releases/latest"><img src="https://img.shields.io/badge/Download-v2.0.12%20Releases-2563EB?style=flat-square" alt="Download" /></a>
-    <img src="https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Android%20%7C%20iOS-2563EB?style=flat-square" alt="Platforms" />
+    <a href="https://github.com/AiyaFun/yundesk-public/releases/latest"><img src="https://img.shields.io/badge/Download-v2.2.3%20Releases-2563EB?style=flat-square" alt="Download" /></a>
+    <img src="https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux%20ARM64%20%7C%20Android%20%7C%20iOS-2563EB?style=flat-square" alt="Platforms" />
     <img src="https://img.shields.io/badge/license-GPL--3.0--only-10B981?style=flat-square" alt="License: GPL-3.0-only" />
     <img src="https://img.shields.io/badge/upstream-kunkundi%2Fcrossdesk-F59E0B?style=flat-square" alt="Upstream: CrossDesk" />
   </p>
@@ -42,37 +42,56 @@ Massive respect and heartfelt thanks to [@kunkundi](https://github.com/kunkundi)
 
 ---
 
-## ✨ Key Enhancements in YunDesk (Modified 2026-12)
+## ✨ Enhancements & Modifications over Upstream CrossDesk
 
-- **🖥️ In-Window 50%/50% Side-by-Side Dual Screen**: View and interact with two remote monitors side-by-side inside a single session window — right pane supports direct mouse hover (8 ms coalescing) & click control, with pre-scaled rendering for low CPU/RAM.
-- **🎙️ macOS Zero-Click Voice & Dictation Bridge**: Press `Option` inside a macOS remote session for instant voice input, or click the ⌨️ toolbar button to trigger native macOS Dictation.
-- **⚡ Instant Mobile Display Switching**: macOS host caches `SCShareableContent` (avoiding slow window re-enumeration), Android requests an immediate IDR keyframe, and iOS avoids black-frame flashes.
-- **📱 Upgraded Mobile Ergonomics**: Collapsible bottom floating quick-action dock, automatic system IME popup when tapping remote text fields (I-beam cursor), full-screen orientation rotation with dock, and fixed Android password IME focus.
-- **🔄 Self-Hosted Ed25519 OTA & Faster Presence**: One-click "Check Updates" on every home screen, plus faster online/offline presence refresh (10s / 25s).
-- **🎨 Swiss Ceramic White Theme**: Clean, unified icon and ID-only UI across macOS, Windows, Android, and iOS.
+Compared to upstream `kunkundi/crossdesk`, YunDesk adds focused workflow enhancements and bug fixes for daily multi-device remote work:
+
+| Area | What YunDesk Changed / Optimized |
+| :--- | :--- |
+| **🎙️ Direct Voice & IME Input + Custom Hardware Hotkey** | Replaced manual copy/paste with a sleek **Apple HUD dark frosted-glass floating capsule** on macOS (`v2.2.3`, vertically centered text & `Esc` keycap). Committed Chinese IME / voice dictation auto-streams directly into the remote focused text box after `220ms` (no "Send" button click required). Supports `Option` (one-shot speak & auto-close) and a **native AppKit `CGKeyCode` hardware shortcut recorder** in Settings so you can bind any conflict-free hotkey. Android adds an inline `"直发"` IME/voice draft bar inside the keyboard toolbar. |
+| **📱 Remote Portrait Persistence** | Disconnecting or logging out no longer forcibly resets a remote Mac back to landscape. Both Desktop and Android remember your last per-device portrait/landscape choice and automatically restore it on reconnect. |
+| **🖥️ 50/50 Dual-Screen Split View & Pointer Alignment** | View and interact with two remote monitors side-by-side inside a single session window (8 ms mouse hover coalescing + pre-scaled rendering). Fixed Slint default horizontal centering that caused a 25% right pointer offset in the left split pane. |
+| **💾 Bidirectional File Transfer + External Drives & NAS** | Upgraded host `@roots` enumeration to expose external disks and mounted NAS volumes across all OSes: `/Volumes/*` on macOS, `/mnt/*`, `/media/*`, `/run/media/*` on Linux/DGX Spark, and all `A:\–Z:\` (including mapped network drives) on Windows. Added full **Android Remote File Browser** with multi-select batch upload & download. |
+| **🪟 Windows Portable ZIP & Clean Metadata** | Added a ready-to-run **Windows portable `.zip`** alongside the NSIS installer to bypass antivirus temp-folder locks, and updated Windows binary metadata (`CompanyName = YunDesk`, `OriginalFilename = YunDesk.exe`). |
+| **🚀 NVIDIA DGX Spark (Linux ARM64 + CUDA)** | Added dedicated Linux ARM64 + CUDA build workflow and `.deb` packaging (including XFCE virtual desktop) for NVIDIA DGX Spark (Grace ARM64 + Blackwell). |
+| **⚡ Mobile Ergonomics & Instant Display Switching** | Cached `SCShareableContent` on macOS host, immediate IDR keyframe request on Android display switch, collapsible bottom quick-action dock, auto IME popup on I-beam cursor, and faster online/offline presence refresh (`10s / 25s`). |
+| **🎨 Unified Branding, Ed25519 OTA & Privacy Policy** | Swiss Ceramic White UI theme, one-click Home "Check Updates" with Ed25519 self-hosted OTA support, and bilingual self-hosted Privacy Policy (`PRIVACY.md`). |
 
 ---
 
-## 🤖 One-Click / AI Self-Hosted YunDesk Server Deployment
+## 🤖 One-Click / AI Self-Hosted Deployment + Client Installation Guide
 
-> **Important**: YunDesk **does NOT include any public or shared cloud server**. Deploy your own private YunDesk server on any Linux VPS (1C1G / 2C2G Debian or Ubuntu) in ~1 minute, then enter your IP & port `9099` in **YunDesk → Settings → Server**.
+> **Important**: YunDesk **does NOT include any public or shared cloud server**. Deploy your own private YunDesk server on any Linux VPS (1C1G / 2C2G Debian or Ubuntu) in ~1 minute, then install the desktop & mobile apps and point them to `<YOUR_VPS_IP>:9099`.
 
-### Option 1: One-Line Shell Command (Debian / Ubuntu `amd64`)
+### Option 1: One-Line Server Command (Debian / Ubuntu `amd64`)
 ```bash
 curl -fsSL https://raw.githubusercontent.com/AiyaFun/yundesk-public/main/deploy/install-yundesk-server.sh | sudo bash -s -- <YOUR_VPS_IP>
 ```
 
-### Option 2: Paste into Your AI Coding Assistant (Claude Code / Qiao / Antigravity / Codex)
+### Option 2: Paste into Your AI Assistant (Claude Code / Antigravity / Cursor / Codex) — Full Server + Desktop & Mobile Setup
 ````markdown
-Help me deploy my own private YunDesk server on my Linux VPS (`root@<YOUR_VPS_IP>`):
-1. SSH into my server and run the official YunDesk one-click installer:
+Help me deploy my private YunDesk server on my Linux VPS (`root@<YOUR_VPS_IP>`) AND install YunDesk on my desktop & mobile devices:
+
+### Step 1: Deploy the Self-Hosted Server
+1. SSH into `root@<YOUR_VPS_IP>` and run the official YunDesk one-click installer:
    `curl -fsSL https://raw.githubusercontent.com/AiyaFun/yundesk-public/main/deploy/install-yundesk-server.sh | sudo bash -s -- <YOUR_VPS_IP>`
-2. Verify both `yundesk-server` (`9099/TCP`) and `coturn` (`3478/TCP+UDP`, `50000-60000/UDP`) are active and listening (`systemctl status yundesk-server coturn` and `ss -tulpn`).
-3. Remind me which ports to open in my cloud firewall and give me the exact Server IP + Port (`9099`) to enter in the YunDesk app Settings.
+2. Verify `yundesk-server` (`9099/TCP`) and `coturn` (`3478/TCP+UDP`, `50000-60000/UDP`) are running (`systemctl status yundesk-server coturn` and `ss -tulpn`).
+3. Remind me to open `9099/TCP`, `3478/TCP+UDP`, and `50000-60000/UDP` in my cloud firewall.
+
+### Step 2: Install YunDesk on Desktop & Mobile (from https://github.com/AiyaFun/yundesk-public/releases/latest)
+4. **macOS (Apple Silicon)**: Download `yundesk-macos-arm64-v*.pkg`, install to `/Applications/YunDesk.app` (`sudo installer -pkg ... -target /` or double-click), then guide me to grant **Screen Recording** and **Accessibility** permissions in System Settings → Privacy & Security.
+5. **Windows (x64)**: Download `yundesk-win-x64-*.exe` (installer) OR `yundesk-win-x64-portable-*.zip` (extract & run `YunDesk.exe` directly with zero installation, recommended if antivirus blocks NSIS).
+6. **Linux / NVIDIA DGX Spark (ARM64)**: Download `yundesk-linux-arm64-*.deb` and install via `sudo apt install ./yundesk-linux-arm64-*.deb`.
+7. **Android**: Download `yundesk-android-arm64-v*.apk` on the phone (or install over USB via `adb install -r yundesk-android-arm64-v*.apk`).
+8. **iOS**: Clone the repo and build `apps/ios/CrossDeskMobile.xcodeproj` to my iPhone via Xcode.
+
+### Step 3: Connect All Devices to My Private Server
+9. Walk me through opening **YunDesk → Settings → Server** on every desktop & mobile client, entering Server IP `<YOUR_VPS_IP>` and Port `9099`, saving, and verifying both devices show online with a Device ID.
 ````
+
 ---
 
-## 🚀 Manual Self-Hosted Deployment & Build Guide
+## 🚀 Manual Self-Hosted Build Guide
 
 This public repository contains **zero hardcoded personal servers, keys, or secrets**.
 
@@ -82,7 +101,7 @@ This public repository contains **zero hardcoded personal servers, keys, or secr
    cd yundesk-public
    ```
 2. **Deploy your own signaling + TURN server** (open `9099/TCP`, `3478/TCP+UDP`, `50000-60000/UDP`, optional `9098/TCP` for OTA) using [kunkundi/crossdesk-server](https://github.com/kunkundi/crossdesk-server).
-3. **Point clients to your server** (replace `your-server.example.com` with your own IP or domain):
+3. **Point clients to your server** (optional if you prefer pre-baking your IP instead of entering it in Settings):
    ```bash
    # macOS
    grep -rl "your-server.example.com" apps/ | xargs sed -i '' 's/your-server.example.com/YOUR_SERVER_IP/g'
@@ -90,9 +109,9 @@ This public repository contains **zero hardcoded personal servers, keys, or secr
    grep -rl "your-server.example.com" apps/ | xargs sed -i 's/your-server.example.com/YOUR_SERVER_IP/g'
    ```
 4. **Build clients**:
-   - **macOS (`arm64`)**: `xmake f -p macosx -a arm64 -m release --CROSSDESK_VERSION=2.0.7 --target_minver=14.0 -y && xmake build crossdesk && ./apps/desktop/scripts/macos/pkg_arm64.sh 2.0.7`
-   - **Windows (`x64`)**: `xmake f -p windows -a x64 -m release --CROSSDESK_VERSION=2.0.7 --CROSSDESK_PORTABLE=false --USE_CUDA=false -y && xmake b -y crossdesk && ./apps/desktop/scripts/windows/pkg.ps1 -Version 2.0.7 -Arch x64`
-   - **Android (`arm64`)**: `cd apps/android && ./gradlew --no-daemon :app:assembleRelease && ./gradlew --stop`
+   - **macOS (`arm64`)**: `xmake f -p macosx -a arm64 -m release --CROSSDESK_VERSION=2.2.3 --target_minver=14.0 -y && xmake build crossdesk && ./apps/desktop/scripts/macos/pkg_arm64.sh 2.2.3`
+   - **Windows (`x64`)**: `xmake f -p windows -a x64 -m release --CROSSDESK_VERSION=2.2.3 --CROSSDESK_PORTABLE=false --USE_CUDA=false -y && xmake b -y crossdesk && ./apps/desktop/scripts/windows/pkg.ps1 -Version 2.2.3 -Arch x64`
+   - **Android (`arm64`)**: `cd apps/android && ./gradlew --no-daemon :app:assembleRelease -PversionName=2.2.3 -PversionCode=20203 && ./gradlew --stop`
    - **iOS**: Open `apps/ios/CrossDeskMobile.xcodeproj` in Xcode.
 
 ---
@@ -105,9 +124,9 @@ Licensed under **[GNU General Public License v3.0 (GPL-3.0-only)](LICENSE)**, id
 
 YunDesk natively supports **NVIDIA DGX Spark** (Grace ARM64 + Blackwell GPU, Ubuntu ARM64 / Wayland & X11) with **CUDA hardware-accelerated encoding/decoding**:
 
-- Download `yundesk-linux-arm64-spark-*.deb` (or `.AppImage`) from [GitHub Releases](https://github.com/AiyaFun/yundesk-public/releases)
+- Download `yundesk-linux-arm64-*-spark.deb` from [GitHub Releases](https://github.com/AiyaFun/yundesk-public/releases)
 - Install on DGX Spark:
   ```bash
   sudo apt install ./yundesk-linux-arm64-*.deb
   ```
-- Also supports **Windows ARM64** (Snapdragon X / Surface / Mac VM Win11 ARM) alongside **Windows x64**, **macOS Apple Silicon**, **Android**, **iOS**, and **HarmonyOS**.
+- Also supports **Windows x64** (installer + portable `.zip`), **macOS Apple Silicon**, **Android**, **iOS**, and **HarmonyOS**.
