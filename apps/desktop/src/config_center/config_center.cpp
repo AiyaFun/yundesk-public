@@ -315,6 +315,8 @@ int ConfigCenter::Load(LoadMode mode) {
   }
   swap_macos_ctrl_cmd_.store(
       ini_->GetBoolValue(section_, "swap_macos_ctrl_cmd", false));
+  const long vs = ini_->GetLongValue(section_, "voice_shortcut_index", 0);
+  voice_shortcut_index_.store(vs >= 0 && vs <= 4 ? static_cast<int>(vs) : 0);
   auto read_sensitivity = [&](const char* key) {
     const long percent = ini_->GetLongValue(section_, key, 100);
     return IsValidInputSensitivity(percent) ? static_cast<int>(percent) : 100;
@@ -465,6 +467,8 @@ int ConfigCenter::Save() {
   ini_->SetBoolValue(section_, "clipboard_sync_enabled", clipboard_sync_enabled_.load());
   ini_->SetBoolValue(section_, "swap_macos_ctrl_cmd",
                     swap_macos_ctrl_cmd_.load());
+  ini_->SetLongValue(section_, "voice_shortcut_index",
+                    voice_shortcut_index_.load());
   ini_->SetLongValue(section_, "mouse_sensitivity_percent", GetMouseSensitivityPercent());
   ini_->SetBoolValue(section_, "portable_service_prompt_suppressed",
                     portable_service_prompt_suppressed_);
@@ -1006,6 +1010,16 @@ int ConfigCenter::SetSwapMacosCtrlCmd(bool enabled) {
     return -1;
   }
   swap_macos_ctrl_cmd_.store(enabled);
+  return 0;
+}
+
+int ConfigCenter::SetVoiceShortcutIndex(int index) {
+  if (index < 0 || index > 4) index = 0;
+  if (voice_shortcut_index_.load() == index) return 0;
+  if (StoreValues({{"voice_shortcut_index", std::to_string(index)}}) != 0) {
+    return -1;
+  }
+  voice_shortcut_index_.store(index);
   return 0;
 }
 

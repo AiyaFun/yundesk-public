@@ -112,6 +112,7 @@ class ConfigCenter {
   int SetDeviceClipboardSyncEnabled(const std::string& device, bool enabled);
   int SetDeviceRemotePortraitPreferred(const std::string& device, bool portrait);
   int SetSwapMacosCtrlCmd(bool enabled);
+  int SetVoiceShortcutIndex(int index);
   int SetInputSensitivity(const std::string& device, int mouse_percent, int wheel_percent);
   int SetStreamWindowSize(const std::string& device, StreamWindowSize size);
   int SetPortableServicePromptSuppressed(bool suppressed);
@@ -166,6 +167,7 @@ class ConfigCenter {
   bool IsDeviceClipboardSyncEnabled(const std::string& device) const;
   bool IsDeviceRemotePortraitPreferred(const std::string& device) const;
   bool IsSwapMacosCtrlCmd() const { return swap_macos_ctrl_cmd_.load(); }
+  int GetVoiceShortcutIndex() const { return voice_shortcut_index_.load(); }
   int GetMouseSensitivityPercent() const { return mouse_sensitivity_percent_.load(); }
   int GetWheelSensitivityPercent(const std::string& device) const;
   std::optional<StreamWindowSize> GetStreamWindowSize(const std::string& device) const;
@@ -234,6 +236,7 @@ class ConfigCenter {
   std::atomic<bool> use_remote_cursor_{true};
   std::atomic<bool> clipboard_sync_enabled_{true};
   std::atomic<bool> swap_macos_ctrl_cmd_{false};
+  std::atomic<int> voice_shortcut_index_{0};
   std::atomic<int> mouse_sensitivity_percent_{100};
   int legacy_wheel_sensitivity_percent_ = 100;
   std::map<std::string, int> device_wheel_sensitivity_;

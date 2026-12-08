@@ -837,6 +837,8 @@ export component StreamWindow inherits Window {
     in property <bool> native-voice-panel: false;
     in-out property <bool> voice-bar-open: false;
     in-out property <string> voice-input-text: "";
+    in-out property <int> voice-shortcut-index: 0;
+    callback save-voice-shortcut(int);
     callback toggle-voice-panel(bool);
     callback send-remote-text(string);
     callback disconnect;
@@ -2523,6 +2525,15 @@ export component StreamWindow inherits Window {
                             selected: root.remote-is-portrait ? 1 : 0; enabled: true;
                             choose(index) => {
                                 root.switch-remote-orientation(index == 0 ? "landscape" : "portrait");
+                            }
+                        }
+                        VideoSettingRow {
+                            label: "语音/文本快捷键";
+                            options: ["Option", "⌘⇧Space", "⌃Space", "⌥Space", "F2"];
+                            selected: root.voice-shortcut-index; enabled: true;
+                            choose(index) => {
+                                root.voice-shortcut-index = index;
+                                root.save-voice-shortcut(index);
                             }
                         }
                         if !root.video-settings-enabled || root.video-settings-feedback != "": Text {

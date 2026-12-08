@@ -26,6 +26,13 @@
   if ([event type] == NSEventTypeKeyDown) {
     NSEventModifierFlags flags =
         [event modifierFlags] & NSEventModifierFlagDeviceIndependentFlagsMask;
+    if (flags == (NSEventModifierFlagCommand | NSEventModifierFlagShift) &&
+        [event keyCode] == 49) {
+      if (self.onCmdEnter) {
+        self.onCmdEnter();
+        return YES;
+      }
+    }
     if (flags == NSEventModifierFlagCommand) {
       if ([event keyCode] == 36 || [event keyCode] == 76) {
         if (self.onCmdEnter) {
@@ -97,8 +104,8 @@
 - (void)ensurePanel {
   if (panel_) return;
 
-  const CGFloat width = 588.0;
-  const CGFloat height = 52.0;
+  const CGFloat width = 500.0;
+  const CGFloat height = 46.0;
   NSRect frame = NSMakeRect(0, 0, width, height);
   panel_ = [[YunDeskVoicePanel alloc]
       initWithContentRect:frame
@@ -121,15 +128,15 @@
   [glass setBlendingMode:NSVisualEffectBlendingModeBehindWindow];
   [glass setState:NSVisualEffectStateActive];
   [glass setWantsLayer:YES];
-  glass.layer.cornerRadius = 14.0;
+  glass.layer.cornerRadius = 13.0;
   glass.layer.masksToBounds = YES;
   glass.layer.borderWidth = 1.0;
   glass.layer.borderColor = [[NSColor colorWithWhite:0.5 alpha:0.25] CGColor];
   [panel_ setContentView:glass];
 
-  input_field_ = [[YunDeskVoiceTextField alloc] initWithFrame:NSMakeRect(14, 11, 378, 30)];
-  [input_field_ setPlaceholderString:@"语音 / 本地中文输入（Enter 发送并回车，⌘Enter 仅发送，Esc 关闭）"];
-  [input_field_ setFont:[NSFont systemFontOfSize:14.0 weight:NSFontWeightRegular]];
+  input_field_ = [[YunDeskVoiceTextField alloc] initWithFrame:NSMakeRect(12, 8, 446, 30)];
+  [input_field_ setPlaceholderString:@"实时直传远程（中文输入法 / 语音直接上屏，Enter 回车，⌘⇧Space / Esc 退出）"];
+  [input_field_ setFont:[NSFont systemFontOfSize:13.5 weight:NSFontWeightRegular]];
   [input_field_ setBezeled:YES];
   [input_field_ setBezelStyle:NSTextFieldRoundedBezel];
   [input_field_ setFocusRingType:NSFocusRingTypeNone];
@@ -137,34 +144,14 @@
   __weak YunDeskVoicePanelController* weakSelf = self;
   input_field_.onCmdEnter = ^{
     YunDeskVoicePanelController* strongSelf = weakSelf;
-    if (strongSelf) [strongSelf commitTextWithEnter:NO closeAfter:YES];
+    if (strongSelf) [strongSelf closeAndNotify];
   };
   [glass addSubview:input_field_];
-
-  NSButton* sendBtn = [NSButton buttonWithTitle:@"发送"
-                                         target:self
-                                         action:@selector(onSendClicked:)];
-  [sendBtn setFrame:NSMakeRect(400, 10, 56, 32)];
-  [sendBtn setBezelStyle:NSBezelStyleRounded];
-  [sendBtn setFont:[NSFont systemFontOfSize:13.0 weight:NSFontWeightMedium]];
-  [glass addSubview:sendBtn];
-
-  NSButton* sendEnterBtn = [NSButton buttonWithTitle:@"发送 ↵"
-                                              target:self
-                                              action:@selector(onSendEnterClicked:)];
-  [sendEnterBtn setFrame:NSMakeRect(460, 10, 76, 32)];
-  [sendEnterBtn setBezelStyle:NSBezelStyleRounded];
-  [sendEnterBtn setFont:[NSFont systemFontOfSize:13.0 weight:NSFontWeightSemibold]];
-  if (@available(macOS 11.0, *)) {
-    [sendEnterBtn setHasDestructiveAction:NO];
-  }
-  [sendEnterBtn setKeyEquivalent:@"\r"];
-  [glass addSubview:sendEnterBtn];
 
   NSButton* closeBtn = [NSButton buttonWithTitle:@"✕"
                                           target:self
                                           action:@selector(onCloseClicked:)];
-  [closeBtn setFrame:NSMakeRect(542, 10, 34, 32)];
+  [closeBtn setFrame:NSMakeRect(462, 7, 30, 32)];
   [closeBtn setBezelStyle:NSBezelStyleRounded];
   [closeBtn setBordered:NO];
   [closeBtn setFont:[NSFont systemFontOfSize:13.0 weight:NSFontWeightMedium]];
@@ -273,22 +260,21 @@
 
 - (void)controlTextDidChange:(NSNotification*)obj {
   (void)obj;
-  if (!input_field_ || !auto_close_on_commit_) return;
+  if (!input_field_) return;
   NSTextView* editor = (NSTextView*)[input_field_ currentEditor];
   if (editor && [editor hasMarkedText]) return;
 
   NSString* text = [input_field_ stringValue];
   if (!text || [text length] == 0) return;
 
-  // Quick-voice mode (triggered by Option): commit cleanly 350ms after voice paste
-  // finishes so full sentences land immediately without extra clicks.
+  // Always auto-stream committed Chinese IME / voice text straight to remote.
   const uint64_t expected_gen = ++debounce_gen_;
   __weak YunDeskVoicePanelController* weakSelf = self;
-  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(350 * NSEC_PER_MSEC)),
+  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(220 * NSEC_PER_MSEC)),
                  dispatch_get_main_queue(), ^{
                    YunDeskVoicePanelController* strongSelf = weakSelf;
                    if (!strongSelf || strongSelf->debounce_gen_ != expected_gen) return;
-                   [strongSelf commitTextWithEnter:NO closeAfter:YES];
+                   [strongSelf commitTextWithEnter:NO closeAfter:strongSelf->auto_close_on_commit_];
                  });
 }
 
@@ -299,7 +285,7 @@
   if (commandSelector == @selector(insertNewline:)) {
     if ([textView hasMarkedText]) return NO;
     debounce_gen_++;
-    [self commitTextWithEnter:YES closeAfter:YES];
+    [self commitTextWithEnter:YES closeAfter:auto_close_on_commit_];
     return YES;
   }
   if (commandSelector == @selector(cancelOperation:)) {

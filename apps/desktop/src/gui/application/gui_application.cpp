@@ -2,6 +2,7 @@
 #include "application/login_launch_policy.h"
 #ifdef __APPLE__
 #include "runtime/mac_voice_input_panel.h"
+namespace crossdesk { void SetMacVoiceShortcutIndex(int index); }
 #endif
 
 #include <SDL3/SDL.h>
@@ -2992,10 +2993,17 @@ void GuiApplication::BindStreamCallbacks(StreamView& view) {
         props->connection_status_ != MiniRtcConnectionStatus::MiniRtcConnectionConnected) {
       return;
     }
-    const std::string mode_str(mode);
-    if (mode_str == "portrait") {
+    std::string mode_str(mode);
+    if (mode_str == "toggle") {
+      const bool next_portrait = !view.window->get_remote_is_portrait();
+      mode_str = next_portrait ? "portrait" : "landscape";
+      view.window->set_remote_is_portrait(next_portrait);
+      config_center_->SetDeviceRemotePortraitPreferred(props->device_preference_key_, next_portrait);
+    } else if (mode_str == "portrait") {
+      view.window->set_remote_is_portrait(true);
       config_center_->SetDeviceRemotePortraitPreferred(props->device_preference_key_, true);
     } else if (mode_str == "landscape") {
+      view.window->set_remote_is_portrait(false);
       config_center_->SetDeviceRemotePortraitPreferred(props->device_preference_key_, false);
     }
     const std::string payload = nlohmann::json{
@@ -3007,6 +3015,16 @@ void GuiApplication::BindStreamCallbacks(StreamView& view) {
   });
 #ifdef __APPLE__
   stream->set_native_voice_panel(true);
+  const int initial_vs = config_center_->GetVoiceShortcutIndex();
+  stream->set_voice_shortcut_index(initial_vs);
+  SetMacVoiceShortcutIndex(initial_vs);
+  stream->on_save_voice_shortcut([this](int index) {
+    config_center_->SetVoiceShortcutIndex(index);
+    SetMacVoiceShortcutIndex(index);
+    for (auto& [_, other] : ui_->streams) {
+      other.window->set_voice_shortcut_index(index);
+    }
+  });
   stream->on_toggle_voice_panel([this, &view](bool open) {
     if (!open) {
       HideMacVoiceInputPanel();
@@ -3865,9 +3883,15 @@ void GuiApplication::Tick() {
   if (const int display_action = devices_.TakeDisplayShortcut();
       display_action != -999 && focused_stream && ui_->gallery_control_id.empty()) {
 #ifdef __APPLE__
-    if (display_action == -10) {
-      if (!focused_stream->window->get_voice_bar_open() &&
-          focused_stream->session && !focused_stream->session->view_only_) {
+    if (display_action == -10 || display_action == -11) {
+      const bool one_shot = (display_action == -10);
+      if (focused_stream->window->get_voice_bar_open()) {
+        if (!one_shot) {
+          HideMacVoiceInputPanel();
+          focused_stream->window->set_voice_bar_open(false);
+          UpdateStreamKeyboardCapture(*focused_stream);
+        }
+      } else if (focused_stream->session && !focused_stream->session->view_only_) {
         focused_stream->window->set_voice_bar_open(true);
         start_keyboard_capturer_ = false;
         devices_.StopKeyboardCapturer();
@@ -3899,7 +3923,7 @@ void GuiApplication::Tick() {
                 }
               });
             },
-            /*auto_close_on_commit=*/true);
+            /*auto_close_on_commit=*/one_shot);
       }
     } else
 #endif

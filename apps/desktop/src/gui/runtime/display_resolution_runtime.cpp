@@ -183,14 +183,9 @@ void GuiRuntime::RestoreHostDisplayResolutions(bool force) {
   const auto epoch = display_resolution_epoch_.load();
   const bool disconnected = epoch != handled_display_resolution_epoch_;
   handled_display_resolution_epoch_ = epoch;
-  bool has_orientation_restore = false;
-#ifdef __APPLE__
-  {
-    std::lock_guard lock(native_display_resolution_mutex);
-    has_orientation_restore = !original_mac_display_orientations.empty();
-  }
-#endif
-  if (display_resolution_restoration_.Empty() && !has_orientation_restore)
+  // Preserve the user's chosen portrait/landscape orientation across disconnect
+  // so logging out or ending a session never forcibly flips the display back.
+  if (display_resolution_restoration_.Empty())
     return;
   const auto now = SDL_GetTicks();
   // A disconnect boundary must survive a rapid reconnect. Otherwise retry
@@ -201,20 +196,6 @@ void GuiRuntime::RestoreHostDisplayResolutions(bool force) {
     return;
   next_display_resolution_restore_ = now + 2000;
   std::lock_guard lock(native_display_resolution_mutex);
-#ifdef __APPLE__
-  if (!original_mac_display_orientations.empty()) {
-    for (auto it = original_mac_display_orientations.begin();
-         it != original_mac_display_orientations.end();) {
-      if (SetMacDisplayOrientation(it->first, it->second)) {
-        LOG_INFO("Restored original macOS display {} orientation to {} deg",
-                 it->first, it->second);
-        it = original_mac_display_orientations.erase(it);
-      } else {
-        ++it;
-      }
-    }
-  }
-#endif
 #ifdef _WIN32
   if (!IsCurrentSessionUserDesktopActive())
     return;

@@ -271,12 +271,32 @@ void PlatformKeyboardCapturer::ForwardModifierChange(CGKeyCode key_code,
   }
 }
 
+static std::atomic<int> g_voice_shortcut_index{0};
+
+void SetMacVoiceShortcutIndex(int index) {
+  g_voice_shortcut_index.store(index >= 0 && index <= 4 ? index : 0, std::memory_order_relaxed);
+}
+
 static bool TryConsumeDisplayShortcut(CGKeyCode key_code, CGEventFlags flags,
                                       bool is_key_down,
                                       PlatformKeyboardCapturer* capturer) {
   constexpr CGEventFlags kModMask =
       kCGEventFlagMaskControl | kCGEventFlagMaskAlternate |
       kCGEventFlagMaskCommand | kCGEventFlagMaskShift;
+  const int vs = g_voice_shortcut_index.load(std::memory_order_relaxed);
+  const CGEventFlags mods = flags & kModMask;
+  const bool match_voice_combo =
+      (vs == 1 && key_code == kVK_Space && mods == (kCGEventFlagMaskCommand | kCGEventFlagMaskShift)) ||
+      (vs == 2 && key_code == kVK_Space && mods == kCGEventFlagMaskControl) ||
+      (vs == 3 && key_code == kVK_Space && mods == kCGEventFlagMaskAlternate) ||
+      (vs == 4 && key_code == kVK_F2 && mods == 0) ||
+      (key_code == kVK_Space && mods == (kCGEventFlagMaskCommand | kCGEventFlagMaskShift));
+  if (match_voice_combo) {
+    if (is_key_down) {
+      capturer->RequestDisplayShortcut(-11, g_user_ptr);
+    }
+    return true;
+  }
   if ((flags & kModMask) != (kCGEventFlagMaskControl | kCGEventFlagMaskAlternate)) {
     return false;
   }
@@ -367,7 +387,7 @@ CGEventRef eventCallback(CGEventTapProxy proxy, CGEventType type,
     if (key_code == kVK_Option || key_code == kVK_RightOption) {
       constexpr CGEventFlags kOtherMods =
           kCGEventFlagMaskControl | kCGEventFlagMaskCommand | kCGEventFlagMaskShift;
-      if ((flags & kOtherMods) == 0) {
+      if ((flags & kOtherMods) == 0 && g_voice_shortcut_index.load(std::memory_order_relaxed) == 0) {
         if (flags & kCGEventFlagMaskAlternate) {
           keyboard_capturer->RequestDisplayShortcut(-10, g_user_ptr);
         }

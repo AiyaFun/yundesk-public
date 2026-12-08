@@ -729,6 +729,9 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     private void toggleRemoteMacPortrait() {
         if (!ready || session == null) return;
         remoteMacPortrait = !remoteMacPortrait;
+        if (sessionDefaults != null) {
+            sessionDefaults.edit().putBoolean("remoteMacPortrait", remoteMacPortrait).apply();
+        }
         session.remoteDisplayOrientation(selectedDisplay, remoteMacPortrait);
         toast(remoteMacPortrait ? "已请求远端 Mac 旋转为竖屏 90°" : "已请求远端 Mac 恢复横屏");
     }
@@ -1527,8 +1530,12 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         if(!canUsePictureInPicture())prepareBackgroundSession(true);
         if(videoSettings.supported&&videoSettings.requestId==0)updateVideoSettings(videoSettings.selection, 0);
         if(foreground&&preferences.getBoolean("networkConsent",false))remoteVersionCheck.connected();
+        remoteMacPortrait = sessionDefaults != null && sessionDefaults.getBoolean("remoteMacPortrait", false);
         mainHandler.postDelayed(()->{
             if(!ready||session==null||session.isViewOnly()||connectedRemote.isEmpty())return;
+            if (remoteMacPortrait) {
+                session.remoteDisplayOrientation(selectedDisplay, true);
+            }
             try{
                 String saved=new SecretStore(this).get(unlockKey());
                 if(saved!=null&&!saved.isEmpty())session.autoUnlock(saved);
