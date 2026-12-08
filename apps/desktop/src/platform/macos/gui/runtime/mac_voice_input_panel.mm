@@ -13,11 +13,67 @@
 - (BOOL)canBecomeMainWindow { return YES; }
 @end
 
+@interface YunDeskCenteredTextFieldCell : NSTextFieldCell
+@end
+
+@implementation YunDeskCenteredTextFieldCell
+
+- (NSRect)titleRectForBounds:(NSRect)rect {
+  NSRect titleFrame = [super titleRectForBounds:rect];
+  NSFont* font = [self font] ?: [NSFont systemFontOfSize:14.5];
+  CGFloat lineHeight = ceil(font.ascender - font.descender + font.leading);
+  if (lineHeight <= 0.0) {
+    lineHeight = 20.0;
+  }
+  titleFrame.origin.y = rect.origin.y + floor((rect.size.height - lineHeight) * 0.5);
+  titleFrame.size.height = lineHeight;
+  return titleFrame;
+}
+
+- (void)drawInteriorWithFrame:(NSRect)cellFrame inView:(NSView*)controlView {
+  NSRect titleRect = [self titleRectForBounds:cellFrame];
+  [super drawInteriorWithFrame:titleRect inView:controlView];
+}
+
+- (void)editWithFrame:(NSRect)rect
+               inView:(NSView*)controlView
+               editor:(NSText*)textObj
+             delegate:(id)delegate
+                event:(NSEvent*)event {
+  NSRect titleRect = [self titleRectForBounds:rect];
+  [super editWithFrame:titleRect
+                inView:controlView
+                editor:textObj
+              delegate:delegate
+                 event:event];
+}
+
+- (void)selectWithFrame:(NSRect)rect
+                 inView:(NSView*)controlView
+                 editor:(NSText*)textObj
+               delegate:(id)delegate
+                  start:(NSInteger)selStart
+                 length:(NSInteger)selLength {
+  NSRect titleRect = [self titleRectForBounds:rect];
+  [super selectWithFrame:titleRect
+                  inView:controlView
+                  editor:textObj
+                delegate:delegate
+                   start:selStart
+                  length:selLength];
+}
+
+@end
+
 @interface YunDeskVoiceTextField : NSTextField
 @property(nonatomic, copy) void (^onCmdEnter)(void);
 @end
 
 @implementation YunDeskVoiceTextField
+
++ (Class)cellClass {
+  return [YunDeskCenteredTextFieldCell class];
+}
 
 // Slint/winit does not install a standard macOS Edit menu, so Cmd+V/C/X/A/Z
 // are ignored by NSTextField unless handled explicitly in performKeyEquivalent.
@@ -104,8 +160,8 @@
 - (void)ensurePanel {
   if (panel_) return;
 
-  const CGFloat width = 500.0;
-  const CGFloat height = 46.0;
+  const CGFloat width = 520.0;
+  const CGFloat height = 48.0;
   NSRect frame = NSMakeRect(0, 0, width, height);
   panel_ = [[YunDeskVoicePanel alloc]
       initWithContentRect:frame
@@ -119,27 +175,63 @@
   [panel_ setHidesOnDeactivate:NO];
   [panel_ setReleasedWhenClosed:NO];
   [panel_ setMovableByWindowBackground:YES];
+  [panel_ setAppearance:[NSAppearance appearanceNamed:NSAppearanceNameVibrantDark]];
   [panel_ setCollectionBehavior:NSWindowCollectionBehaviorMoveToActiveSpace |
                                 NSWindowCollectionBehaviorFullScreenAuxiliary];
   [panel_ setDelegate:self];
 
   NSVisualEffectView* glass = [[NSVisualEffectView alloc] initWithFrame:frame];
-  [glass setMaterial:NSVisualEffectMaterialPopover];
+  [glass setMaterial:NSVisualEffectMaterialHUDWindow];
   [glass setBlendingMode:NSVisualEffectBlendingModeBehindWindow];
   [glass setState:NSVisualEffectStateActive];
   [glass setWantsLayer:YES];
-  glass.layer.cornerRadius = 13.0;
+  glass.layer.cornerRadius = height * 0.5;
   glass.layer.masksToBounds = YES;
   glass.layer.borderWidth = 1.0;
-  glass.layer.borderColor = [[NSColor colorWithWhite:0.5 alpha:0.25] CGColor];
+  glass.layer.borderColor = [[NSColor colorWithWhite:1.0 alpha:0.16] CGColor];
   [panel_ setContentView:glass];
 
-  input_field_ = [[YunDeskVoiceTextField alloc] initWithFrame:NSMakeRect(12, 8, 446, 30)];
-  [input_field_ setPlaceholderString:@"实时直传远程（中文输入法 / 语音直接上屏，Enter 回车，⌘⇧Space / Esc 退出）"];
-  [input_field_ setFont:[NSFont systemFontOfSize:13.5 weight:NSFontWeightRegular]];
-  [input_field_ setBezeled:YES];
-  [input_field_ setBezelStyle:NSTextFieldRoundedBezel];
+  // Left glowing badge with SF Symbol icon
+  NSView* iconBadge = [[NSView alloc] initWithFrame:NSMakeRect(10, 10, 28, 28)];
+  [iconBadge setWantsLayer:YES];
+  iconBadge.layer.cornerRadius = 14.0;
+  iconBadge.layer.backgroundColor =
+      [[NSColor colorWithRed:0.23 green:0.51 blue:0.96 alpha:0.24] CGColor];
+  [glass addSubview:iconBadge];
+
+  if (@available(macOS 11.0, *)) {
+    NSImage* sym = [NSImage imageWithSystemSymbolName:@"waveform"
+                             accessibilityDescription:@"Voice Input"];
+    NSImageView* iv = [[NSImageView alloc] initWithFrame:NSMakeRect(5, 5, 18, 18)];
+    [iv setImage:sym];
+    [iv setContentTintColor:[NSColor colorWithRed:0.46 green:0.72 blue:1.0 alpha:1.0]];
+    [iconBadge addSubview:iv];
+  } else {
+    NSTextField* dot = [NSTextField labelWithString:@"●"];
+    [dot setFrame:NSMakeRect(7, 5, 14, 18)];
+    [dot setTextColor:[NSColor colorWithRed:0.46 green:0.72 blue:1.0 alpha:1.0]];
+    [iconBadge addSubview:dot];
+  }
+
+  // Borderless transparent text field vertically centered inside the capsule
+  input_field_ = [[YunDeskVoiceTextField alloc] initWithFrame:NSMakeRect(48, 0, 374, height)];
+  [input_field_ setBordered:NO];
+  [input_field_ setBezeled:NO];
+  [input_field_ setDrawsBackground:NO];
   [input_field_ setFocusRingType:NSFocusRingTypeNone];
+  [input_field_ setUsesSingleLineMode:YES];
+  [[input_field_ cell] setWraps:NO];
+  [[input_field_ cell] setScrollable:YES];
+  [input_field_ setTextColor:[NSColor colorWithWhite:0.98 alpha:1.0]];
+  NSFont* inputFont = [NSFont systemFontOfSize:14.5 weight:NSFontWeightRegular];
+  [input_field_ setFont:inputFont];
+  NSMutableAttributedString* ph = [[NSMutableAttributedString alloc]
+      initWithString:@"直接说话或输入中文，自动上屏远程…"
+          attributes:@{
+            NSForegroundColorAttributeName: [NSColor colorWithWhite:1.0 alpha:0.46],
+            NSFontAttributeName: inputFont,
+          }];
+  [input_field_ setPlaceholderAttributedString:ph];
   [input_field_ setDelegate:self];
   __weak YunDeskVoicePanelController* weakSelf = self;
   input_field_.onCmdEnter = ^{
@@ -148,13 +240,41 @@
   };
   [glass addSubview:input_field_];
 
+  // Minimal Esc keycap hint (container view + centered label for exact vertical centering)
+  NSView* escPill = [[NSView alloc] initWithFrame:NSMakeRect(430, 13, 36, 22)];
+  [escPill setWantsLayer:YES];
+  escPill.layer.cornerRadius = 6.0;
+  escPill.layer.backgroundColor = [[NSColor colorWithWhite:1.0 alpha:0.09] CGColor];
+  NSTextField* escLabel = [NSTextField labelWithString:@"Esc"];
+  [escLabel setFont:[NSFont monospacedSystemFontOfSize:10.5 weight:NSFontWeightMedium]];
+  [escLabel setTextColor:[NSColor colorWithWhite:1.0 alpha:0.60]];
+  [escLabel setAlignment:NSTextAlignmentCenter];
+  [escLabel sizeToFit];
+  NSRect escBounds = [escLabel frame];
+  [escLabel setFrame:NSMakeRect(floor((36.0 - escBounds.size.width) * 0.5),
+                                floor((22.0 - escBounds.size.height) * 0.5),
+                                escBounds.size.width,
+                                escBounds.size.height)];
+  [escPill addSubview:escLabel];
+  [glass addSubview:escPill];
+
+  // Circular close button
   NSButton* closeBtn = [NSButton buttonWithTitle:@"✕"
                                           target:self
                                           action:@selector(onCloseClicked:)];
-  [closeBtn setFrame:NSMakeRect(462, 7, 30, 32)];
-  [closeBtn setBezelStyle:NSBezelStyleRounded];
+  [closeBtn setFrame:NSMakeRect(474, 11, 26, 26)];
   [closeBtn setBordered:NO];
-  [closeBtn setFont:[NSFont systemFontOfSize:13.0 weight:NSFontWeightMedium]];
+  [closeBtn setWantsLayer:YES];
+  closeBtn.layer.cornerRadius = 13.0;
+  closeBtn.layer.backgroundColor = [[NSColor colorWithWhite:1.0 alpha:0.10] CGColor];
+  [closeBtn setFont:[NSFont systemFontOfSize:12.0 weight:NSFontWeightMedium]];
+  NSMutableAttributedString* closeTitle = [[NSMutableAttributedString alloc]
+      initWithString:@"✕"
+          attributes:@{
+            NSForegroundColorAttributeName: [NSColor colorWithWhite:1.0 alpha:0.78],
+            NSFontAttributeName: [NSFont systemFontOfSize:12.0 weight:NSFontWeightMedium],
+          }];
+  [closeBtn setAttributedTitle:closeTitle];
   [glass addSubview:closeBtn];
 }
 
