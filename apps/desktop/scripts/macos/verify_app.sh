@@ -24,6 +24,18 @@ if ! lipo "$APP_EXECUTABLE" -verify_arch "$EXPECTED_ARCH" >/dev/null 2>&1; then
     exit 1
 fi
 
+# Dependencies built on a newer macOS can import libSystem calls that older
+# releases lack; dyld then refuses to launch the app (_pipe2 on macOS 26).
+for binary in "$APP_EXECUTABLE" "$APP_BUNDLE/Contents/MacOS/crossdesk_updater"; do
+    [[ -f "$binary" ]] || continue
+    missing="$(xcrun nm -m "$binary" | awk '/\(undefined\)/ && !/weak/ && /from libSystem/ &&
+        ($3 == "_pipe2" || $3 == "_dup3") { print $3 }')"
+    if [[ -n "$missing" ]]; then
+        echo "$binary imports libSystem symbols that only exist on macOS 27+: $missing" >&2
+        exit 1
+    fi
+done
+
 if ! otool -l "$APP_EXECUTABLE" | awk '
     $1 == "cmd" { in_rpath = ($2 == "LC_RPATH"); next }
     in_rpath && $1 == "path" && $2 == "@executable_path/../Frameworks" { found = 1 }
