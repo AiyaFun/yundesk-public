@@ -51,6 +51,7 @@ jobs:
         shell: pwsh
         env:
           CFG_HOST: ${{ secrets.PRIVATE_SIGNAL_HOST }}
+          CFG_CA_B64: ${{ secrets.PRIVATE_ROOT_CA_B64 }}
         run: |
           if ($env:CFG_HOST) {
             Get-ChildItem -Path apps/desktop -Recurse -File | ForEach-Object {
@@ -59,6 +60,11 @@ jobs:
                 [System.IO.File]::WriteAllText($_.FullName, $txt.Replace("your-server.example.com", $env:CFG_HOST))
               }
             }
+          }
+          if ($env:CFG_CA_B64) {
+            $caDir = "apps\desktop\resources\windows"
+            New-Item -ItemType Directory -Force -Path $caDir | Out-Null
+            [System.IO.File]::WriteAllBytes("$caDir\yundesk_root.crt", [System.Convert]::FromBase64String($env:CFG_CA_B64))
           }
 
       - name: Ensure minimum Xmake version
@@ -78,6 +84,7 @@ jobs:
         shell: pwsh
         env:
           CFG_OTA_KEY: ${{ inputs.use_private_config == 'true' && secrets.PRIVATE_OTA_PUBKEY || '' }}
+          YUNDESK_ROOT_CA_SHA1: ${{ inputs.use_private_config == 'true' && secrets.PRIVATE_ROOT_CA_SHA1 || '' }}
         run: |
           $extra = @()
           if ($env:CFG_OTA_KEY) {
