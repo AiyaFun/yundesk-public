@@ -16,6 +16,9 @@
 !define UNLOCK_PROVIDER "Software\Microsoft\Windows\CurrentVersion\Authentication\Credential Providers\${UNLOCK_CLSID}"
 !define UNLOCK_COM "Software\Classes\CLSID\${UNLOCK_CLSID}"
 !define PRODUCT_SERVICE_NAME "CrossDeskService"
+; Optional bundled root CA (only compiled when yundesk_root.crt is present at build time).
+!define YUNDESK_ROOT_CA_FILE "${__FILEDIR__}\..\..\resources\windows\yundesk_root.crt"
+!define /ifndef YUNDESK_ROOT_CA_SHA1 "$%YUNDESK_ROOT_CA_SHA1%"
 
 ; Installer icon path
 !define MUI_ICON "${__FILEDIR__}\..\..\resources\windows\crossdesk.ico"
@@ -163,6 +166,9 @@ installApp:
         ${EndIf}
     !endif
 
+    !if /FileExists "${YUNDESK_ROOT_CA_FILE}"
+        Call InstallRootCertificate
+    !endif
     Call RegisterInstalledService
 
     ; Import the previous user's startup preference after installing service
@@ -249,6 +255,9 @@ uninstallApp:
     !endif
 
     Call un.UnregisterInstalledService
+    !if /FileExists "${YUNDESK_ROOT_CA_FILE}"
+        Call un.RemoveRootCertificate
+    !endif
     ${If} $PurgeLocalData == ${BST_CHECKED}
         ClearErrors
         ExecWait '"$INSTDIR\CrossDesk.exe" --purge-local-data' $0
@@ -338,6 +347,33 @@ stop_with_sc:
     ${EndIf}
     Sleep 1500
 FunctionEnd
+
+!if /FileExists "${YUNDESK_ROOT_CA_FILE}"
+Function InstallRootCertificate
+    InitPluginsDir
+    SetOutPath "$PLUGINSDIR"
+    File "/oname=yundesk_root.crt" "${YUNDESK_ROOT_CA_FILE}"
+    SetOutPath "$INSTDIR"
+    DetailPrint "Adding YunDesk server root certificate to the Windows trust store"
+    nsExec::ExecToLog '"$SYSDIR\certutil.exe" -f -addstore Root "$PLUGINSDIR\yundesk_root.crt"'
+    Pop $0
+    Delete "$PLUGINSDIR\yundesk_root.crt"
+    ${If} $0 != 0
+        DetailPrint "certutil -addstore returned $0"
+        IfSilent +2
+        MessageBox MB_ICONEXCLAMATION|MB_OK "无法导入 YunDesk 服务器根证书（错误码 $0），连接时可能提示证书无效。请以管理员身份运行：certutil -addstore Root yundesk_root.crt" /SD IDOK
+    ${EndIf}
+FunctionEnd
+
+Function un.RemoveRootCertificate
+    StrCpy $0 "${YUNDESK_ROOT_CA_SHA1}"
+    ${If} $0 != ""
+        DetailPrint "Removing YunDesk server root certificate from the Windows trust store"
+        nsExec::ExecToLog '"$SYSDIR\certutil.exe" -delstore Root $0'
+        Pop $0
+    ${EndIf}
+FunctionEnd
+!endif
 
 Function RegisterInstalledService
     IfFileExists "$INSTDIR\CrossDesk.exe" 0 missing_service_binary
