@@ -21,7 +21,24 @@ namespace {
 std::mutex native_display_resolution_mutex;
 #ifdef __APPLE__
 std::map<CGDirectDisplayID, int> original_mac_display_orientations;
+#elif defined(_WIN32)
+std::map<std::wstring, int> original_windows_display_orientations;
 #endif
+
+// Picks the rotation for a portrait/landscape/toggle request, keeping the
+// display's own native rotation (e.g. a monitor that starts at 180°).
+[[maybe_unused]] int TargetDisplayOrientation(int current, int original, const std::string &mode,
+                             bool &valid) {
+  valid = true;
+  const int portrait_deg = (original == 90 || original == 270) ? original : 90;
+  const int landscape_deg = (original == 0 || original == 180) ? original : 0;
+  if (mode == "landscape") return landscape_deg;
+  if (mode == "portrait") return portrait_deg;
+  if (mode == "toggle")
+    return (current == 90 || current == 270) ? landscape_deg : portrait_deg;
+  valid = false;
+  return current;
+}
 } // namespace
 
 std::vector<DisplayResolutionInfo> GuiRuntime::QueryHostDisplayResolutions() {
@@ -103,6 +120,30 @@ bool GuiRuntime::ApplyHostDisplayOrientation(int display_id,
   resulting_orientation = target;
   LOG_INFO("Switched macOS display {} orientation: {} -> {} deg (mode={})",
            id, current.orientation, target, mode);
+  return true;
+#elif defined(_WIN32)
+  if (!IsCurrentSessionUserDesktopActive()) return false;
+  const auto displays = devices_.display_info_list();
+  if (displays.empty()) return false;
+  const int index = (display_id >= 0 && display_id < int(displays.size())) ? display_id : 0;
+  std::wstring device;
+  std::string key;
+  if (!ResolveWindowsResolutionDisplay(displays[index], device, key)) return false;
+  std::lock_guard lock(native_display_resolution_mutex);
+  int current = 0;
+  if (!QueryWindowsDisplayOrientation(device.c_str(), current)) return false;
+  const int original = original_windows_display_orientations.emplace(device, current)
+                           .first->second;
+  bool valid = false;
+  const int target = TargetDisplayOrientation(current, original, mode, valid);
+  if (!valid) return false;
+  if (!SetWindowsDisplayOrientation(device.c_str(), target)) {
+    LOG_WARN("Failed to switch Windows display {} orientation to {} deg", key, target);
+    return false;
+  }
+  resulting_orientation = target;
+  LOG_INFO("Switched Windows display {} orientation: {} -> {} deg (mode={})",
+           key, current, target, mode);
   return true;
 #else
   (void)display_id;

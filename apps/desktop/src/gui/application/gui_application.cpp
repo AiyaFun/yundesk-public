@@ -1605,7 +1605,7 @@ int GuiApplication::Run(bool login_launch) {
           }
         }
         text += L"Correct the reported problem, then open CrossDesk again.";
-        MessageBoxW(nullptr, text.c_str(), L"CrossDesk",
+        MessageBoxW(nullptr, text.c_str(), L"YunDesk",
                     MB_OK | MB_ICONERROR | MB_SETFOREGROUND);
       }
       return -1;
@@ -2152,7 +2152,7 @@ void GuiApplication::InitializeSystemTray() {
   ui_->tray = std::make_unique<WinTray>(
       std::move(show_window), std::move(hide_window),
       std::move(open_settings), std::move(exit_app), LoadSlintTrayIcon(),
-      L"CrossDesk", localization_language_index_);
+      L"YunDesk", localization_language_index_);
 #elif defined(__APPLE__)
   ui_->tray = std::make_unique<MacTray>(
       std::move(show_window), std::move(hide_window), std::move(open_settings),
@@ -3153,6 +3153,10 @@ void GuiApplication::BindStreamCallbacks(StreamView& view) {
 #endif
       return;
     }
+    // Not connected yet: the connecting state, password prompt and any error
+    // are shown in the main window, which the stream window usually covers.
+    // Bring it forward so the click visibly does something.
+    ShowMainWindow();
     ConnectFromUi(target_id);
   });
   stream->on_send_remote_text([this, &view](slint::SharedString text) {

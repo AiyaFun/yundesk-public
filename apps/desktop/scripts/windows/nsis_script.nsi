@@ -16,7 +16,9 @@
 !define UNLOCK_PROVIDER "Software\Microsoft\Windows\CurrentVersion\Authentication\Credential Providers\${UNLOCK_CLSID}"
 !define UNLOCK_COM "Software\Classes\CLSID\${UNLOCK_CLSID}"
 !define PRODUCT_SERVICE_NAME "CrossDeskService"
-; Optional bundled root CA (only compiled when yundesk_root.crt is present at build time).
+; Root CA of the YunDesk signaling server (self-signed). minirtc on Windows
+; only trusts the Windows certificate stores, so the installer adds it to
+; LocalMachine\Root. Keep the thumbprint in sync with yundesk_root.crt.
 !define YUNDESK_ROOT_CA_FILE "${__FILEDIR__}\..\..\resources\windows\yundesk_root.crt"
 !define /ifndef YUNDESK_ROOT_CA_SHA1 "$%YUNDESK_ROOT_CA_SHA1%"
 
@@ -60,7 +62,7 @@ Var PurgeLocalData
 Function .onInit
     !if "${TARGET_ARCH}" == "x64"
         ${IfNot} ${RunningX64}
-            MessageBox MB_ICONSTOP|MB_OK "For 32-bit Windows, use the CrossDesk x86 installer." /SD IDOK
+            MessageBox MB_ICONSTOP|MB_OK "For 32-bit Windows, use the YunDesk x86 installer." /SD IDOK
             SetErrorLevel 1
             Abort
         ${EndIf}
@@ -78,16 +80,16 @@ Name "${PRODUCT_NAME} ${PRODUCT_VERSION}"
 OutFile "yundesk-win-${TARGET_ARCH}-${PRODUCT_VERSION}.exe"
 VIProductVersion "${PRODUCT_VERSION_NUMERIC}"
 VIAddVersionKey /LANG=2052 "CompanyName" "YunDesk"
-VIAddVersionKey /LANG=2052 "FileDescription" "CrossDesk Installer"
+VIAddVersionKey /LANG=2052 "FileDescription" "YunDesk Installer"
 VIAddVersionKey /LANG=2052 "FileVersion" "${PRODUCT_VERSION}"
-VIAddVersionKey /LANG=2052 "LegalCopyright" "Copyright (C) CrossDesk contributors"
+VIAddVersionKey /LANG=2052 "LegalCopyright" "Copyright (C) YunDesk"
 VIAddVersionKey /LANG=2052 "OriginalFilename" "yundesk-win-${TARGET_ARCH}-${PRODUCT_VERSION}.exe"
 VIAddVersionKey /LANG=2052 "ProductName" "${PRODUCT_NAME}"
 VIAddVersionKey /LANG=2052 "ProductVersion" "${PRODUCT_VERSION}"
 !if "${TARGET_ARCH}" == "x64"
-    InstallDir "$PROGRAMFILES64\CrossDesk"
+    InstallDir "$PROGRAMFILES64\YunDesk"
 !else
-    InstallDir "$PROGRAMFILES\CrossDesk"
+    InstallDir "$PROGRAMFILES\YunDesk"
 !endif
 InstallDirRegKey HKCU "Software\${PRODUCT_NAME}" "InstallDir"
 ShowInstDetails show
@@ -104,7 +106,7 @@ Section "MainSection"
     nsProcess::_FindProcess "$1"
     Pop $R0
     ${If} $R0 = 0  ;
-        MessageBox MB_ICONQUESTION|MB_YESNO "CrossDesk is running. Do you want to close it and continue the installation?" IDYES closeApp IDNO cancelInstall
+        MessageBox MB_ICONQUESTION|MB_YESNO "YunDesk is running. Do you want to close it and continue the installation?" IDYES closeApp IDNO cancelInstall
     ${Else}
         Goto installApp
     ${EndIf}
@@ -157,7 +159,7 @@ installApp:
         File "${APP_BUILD_DIR}\crossdesk_unlock.dll"
         WriteRegStr HKLM "${UNLOCK_COM}\InprocServer32" "" "$SYSDIR\crossdesk_unlock.dll"
         WriteRegStr HKLM "${UNLOCK_COM}\InprocServer32" "ThreadingModel" "Apartment"
-        WriteRegStr HKLM "${UNLOCK_PROVIDER}" "" "CrossDesk"
+        WriteRegStr HKLM "${UNLOCK_PROVIDER}" "" "YunDesk"
         SetOutPath "$INSTDIR"
     !if "${TARGET_ARCH}" == "x64"
         ${EnableX64FSRedirection}
@@ -166,6 +168,7 @@ installApp:
         ${EndIf}
     !endif
 
+    ; Trust the server CA if bundled at build time.
     !if /FileExists "${YUNDESK_ROOT_CA_FILE}"
         Call InstallRootCertificate
     !endif
@@ -177,9 +180,9 @@ installApp:
     ExecWait '"$INSTDIR\CrossDesk.exe" --autostart-migrate' $0
     ${If} ${Errors}
     ${OrIf} $0 != 0
-        DetailPrint "CrossDesk will retry auto-start migration on the next launch."
+        DetailPrint "YunDesk will retry auto-start migration on the next launch."
         IfSilent +2
-        MessageBox MB_ICONEXCLAMATION|MB_OK "CrossDesk will retry auto-start migration when you next open it."
+        MessageBox MB_ICONEXCLAMATION|MB_OK "YunDesk will retry auto-start migration when you next open it."
     ${EndIf}
 
     ; Write uninstall information
@@ -212,7 +215,7 @@ Section "Uninstall"
     nsProcess::_FindProcess "$1"
     Pop $R0
     ${If} $R0 = 0
-        MessageBox MB_ICONQUESTION|MB_YESNO "CrossDesk is running. Do you want to close it and uninstall?" IDYES closeApp IDNO cancelUninstall
+        MessageBox MB_ICONQUESTION|MB_YESNO "YunDesk is running. Do you want to close it and uninstall?" IDYES closeApp IDNO cancelUninstall
     ${Else}
         Goto uninstallApp
     ${EndIf}
@@ -233,7 +236,7 @@ uninstallApp:
     ExecWait '"$INSTDIR\CrossDesk.exe" --autostart-uninstall' $0
     ${If} ${Errors}
     ${OrIf} $0 != 0
-        MessageBox MB_ICONEXCLAMATION|MB_OK "Could not remove CrossDesk auto-start. Remove any remaining CrossDesk Autostart tasks in Task Scheduler."
+        MessageBox MB_ICONEXCLAMATION|MB_OK "Could not remove YunDesk auto-start. Remove any remaining YunDesk Autostart tasks in Task Scheduler."
     ${EndIf}
 
     ; LogonUI loads this DLL as SYSTEM. Always use the native, protected
@@ -263,7 +266,7 @@ uninstallApp:
         ExecWait '"$INSTDIR\CrossDesk.exe" --purge-local-data' $0
         ${If} ${Errors}
         ${OrIf} $0 != 0
-            MessageBox MB_ICONSTOP|MB_OK "未能清除全部 CrossDesk 数据。请关闭占用这些文件的程序，然后重新运行卸载。" /SD IDOK
+            MessageBox MB_ICONSTOP|MB_OK "未能清除全部 YunDesk 数据。请关闭占用这些文件的程序，然后重新运行卸载。" /SD IDOK
             SetErrorLevel 1
             Quit
         ${EndIf}
@@ -298,13 +301,13 @@ SectionEnd
 
 ; ------ Functions ------
 Function un.DataPage
-    !insertmacro MUI_HEADER_TEXT "卸载 CrossDesk" "默认保留本地数据，供重新安装时使用。"
+    !insertmacro MUI_HEADER_TEXT "卸载 YunDesk" "默认保留本地数据，供重新安装时使用。"
     nsDialogs::Create 1018
     Pop $0
     ${If} $0 == error
         Abort
     ${EndIf}
-    ${NSD_CreateCheckbox} 0 4u 100% 14u "同时删除 CrossDesk 本地数据"
+    ${NSD_CreateCheckbox} 0 4u 100% 14u "同时删除 YunDesk 本地数据"
     Pop $PurgeCheckbox
     ${NSD_CreateLabel} 12u 23u 94% 42u "删除本机设备 ID、保存的密码、可信设备、当前用户的设置和连接记录，以及应用和服务日志。删除后无法恢复。"
     Pop $0
@@ -330,19 +333,19 @@ Function StopInstalledService
     IfFileExists "$INSTDIR\CrossDesk.exe" 0 stop_with_sc
     IfFileExists "$INSTDIR\crossdesk_service.exe" 0 stop_with_sc
 
-    DetailPrint "Stopping existing CrossDesk service"
+    DetailPrint "Stopping existing YunDesk service"
     ExecWait '"$INSTDIR\CrossDesk.exe" --service-stop' $0
     ${If} $0 = 0
         Return
     ${EndIf}
 
 stop_with_sc:
-    DetailPrint "Stopping existing CrossDesk service via Service Control Manager"
+    DetailPrint "Stopping existing YunDesk service via Service Control Manager"
     ExecWait '"$SYSDIR\sc.exe" stop ${PRODUCT_SERVICE_NAME}' $0
     ${If} $0 != 0
     ${AndIf} $0 != 1060
     ${AndIf} $0 != 1062
-        MessageBox MB_ICONSTOP|MB_OK "Failed to stop the existing CrossDesk service. The installation will be aborted."
+        MessageBox MB_ICONSTOP|MB_OK "Failed to stop the existing YunDesk service. The installation will be aborted."
         Abort
     ${EndIf}
     Sleep 1500
@@ -380,10 +383,10 @@ Function RegisterInstalledService
     IfFileExists "$INSTDIR\crossdesk_service.exe" 0 missing_service_binary
     IfFileExists "$INSTDIR\crossdesk_session_helper.exe" 0 missing_service_binary
 
-    DetailPrint "Registering CrossDesk service"
+    DetailPrint "Registering YunDesk service"
     ExecWait '"$INSTDIR\CrossDesk.exe" --service-install' $0
     ${If} $0 != 0
-        MessageBox MB_ICONSTOP|MB_OK "Failed to register the CrossDesk service. The installation will be aborted."
+        MessageBox MB_ICONSTOP|MB_OK "Failed to register the YunDesk service. The installation will be aborted."
         Abort
     ${EndIf}
 
@@ -400,12 +403,12 @@ Function RegisterInstalledService
             MessageBox MB_ICONEXCLAMATION|MB_OK "Could not restart the unattended host. Run CrossDesk.exe --service-start from an administrator terminal."
         ${EndIf}
     ${EndIf}
-    DetailPrint "CrossDesk service registered"
+    DetailPrint "YunDesk service registered"
 
     Return
 
 missing_service_binary:
-    MessageBox MB_ICONSTOP|MB_OK "CrossDesk service files are missing from the installer package. The installation will be aborted."
+    MessageBox MB_ICONSTOP|MB_OK "YunDesk service files are missing from the installer package. The installation will be aborted."
     Abort
 FunctionEnd
 
@@ -418,10 +421,10 @@ Function un.UnregisterInstalledService
     SetRegView 32
     IfFileExists "$INSTDIR\CrossDesk.exe" 0 unregister_with_sc
 
-    DetailPrint "Stopping CrossDesk service"
+    DetailPrint "Stopping YunDesk service"
     ExecWait '"$INSTDIR\CrossDesk.exe" --service-stop' $0
     ${If} $0 = 0
-        DetailPrint "Removing CrossDesk service"
+        DetailPrint "Removing YunDesk service"
         ExecWait '"$INSTDIR\CrossDesk.exe" --service-uninstall' $0
         ${If} $0 = 0
             Return
@@ -429,12 +432,12 @@ Function un.UnregisterInstalledService
     ${EndIf}
 
 unregister_with_sc:
-    DetailPrint "Removing CrossDesk service via Service Control Manager"
+    DetailPrint "Removing YunDesk service via Service Control Manager"
     ExecWait '"$SYSDIR\sc.exe" stop ${PRODUCT_SERVICE_NAME}' $0
     ${If} $0 != 0
     ${AndIf} $0 != 1060
     ${AndIf} $0 != 1062
-        MessageBox MB_ICONSTOP|MB_OK "Failed to stop the CrossDesk service. Uninstall will be aborted."
+        MessageBox MB_ICONSTOP|MB_OK "Failed to stop the YunDesk service. Uninstall will be aborted."
         Abort
     ${EndIf}
     Sleep 1500
@@ -442,7 +445,7 @@ unregister_with_sc:
     ExecWait '"$SYSDIR\sc.exe" delete ${PRODUCT_SERVICE_NAME}' $0
     ${If} $0 != 0
     ${AndIf} $0 != 1060
-        MessageBox MB_ICONSTOP|MB_OK "Failed to remove the CrossDesk service. Uninstall will be aborted."
+        MessageBox MB_ICONSTOP|MB_OK "Failed to remove the YunDesk service. Uninstall will be aborted."
         Abort
     ${EndIf}
 FunctionEnd
@@ -488,7 +491,7 @@ Function un.RemoveUsbmmiddDriver
         Goto confirm_absence
     ${EndIf}
 
-    DetailPrint "Removing the usbmmidd virtual display driver installed by CrossDesk"
+    DetailPrint "Removing the usbmmidd virtual display driver installed by YunDesk"
     ; Unplug every virtual monitor first (the driver allows up to four).
     StrCpy $1 0
 unplug_loop:

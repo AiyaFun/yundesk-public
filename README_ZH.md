@@ -1,11 +1,14 @@
 <div align="center">
+
+> [!IMPORTANT]
+> **Windows 安装重要提示**：请务必将 YunDesk **安装在纯英文目录下**（例如 `C:\Program Files\YunDesk` 或 `D:\YunDesk`），同时安装包/便携版解压路径也请使用**纯英文路径**，避免因中文或特殊字符路径导致安装失败或运行异常。
   <img src="docs/images/yundesk-logo.png" width="120" height="120" alt="YunDesk Logo" />
   <h1>YunDesk</h1>
   <p><strong>轻量、极速、100% 独立自建的跨平台远程桌面</strong></p>
   <p>基于开源神作 <a href="https://github.com/kunkundi/crossdesk">CrossDesk</a>（GPL-3.0）二次开发与体验增强</p>
   <p><a href="README.md">English</a> · <a href="README_ZH.md">简体中文</a> · <a href="README_JA.md">日本語</a> · <a href="README_RU.md">Русский</a></p>
   <p>
-    <a href="https://github.com/AiyaFun/yundesk-public/releases/latest"><img src="https://img.shields.io/badge/%E4%B8%8B%E8%BD%BD%E5%AE%89%E8%A3%85%E5%8C%85-v2.2.3%20Releases-2563EB?style=flat-square" alt="下载安装包" /></a>
+    <a href="https://github.com/AiyaFun/yundesk-public/releases/latest"><img src="https://img.shields.io/badge/%E4%B8%8B%E8%BD%BD%E5%AE%89%E8%A3%85%E5%8C%85-v2.2.5%20Releases-2563EB?style=flat-square" alt="下载安装包" /></a>
     <img src="https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux%20ARM64%20%7C%20Android%20%7C%20iOS-2563EB?style=flat-square" alt="Platforms" />
     <img src="https://img.shields.io/badge/license-GPL--3.0--only-10B981?style=flat-square" alt="License: GPL-3.0-only" />
     <img src="https://img.shields.io/badge/upstream-kunkundi%2Fcrossdesk-F59E0B?style=flat-square" alt="Upstream: CrossDesk" />
@@ -49,7 +52,7 @@
 
 | 模块 | 相对原版 CrossDesk 的优化与修改内容 |
 | :--- | :--- |
-| **🎙️ 语音/中文实时直传浮条 + 硬件级自定义快捷键** | 新增 macOS **Apple HUD 深色毛玻璃胶囊浮条**（`v2.2.3` 文字与 `Esc` 键帽精确垂直居中）：选词/说完后 `220ms` 自动直输远程聚焦文本框，**无需手动点「发送」**；支持 `Option` 单次快说自动关闭，以及设置页原生 AppKit `CGKeyCode` **硬件级自由录键**，彻底避开 macOS 系统快捷键冲突。Android 键盘栏同步内置「直发」中文/语音输入条。 |
+| **🎙️ 语音/中文实时直传浮条 + 硬件级自定义快捷键** | 新增 macOS **Apple HUD 深色毛玻璃胶囊浮条**（`v2.2.5` 文字与 `Esc` 键帽精确垂直居中）：选词/说完后 `220ms` 自动直输远程聚焦文本框，**无需手动点「发送」**；支持 `Option` 单次快说自动关闭，以及设置页原生 AppKit `CGKeyCode` **硬件级自由录键**，彻底避开 macOS 系统快捷键冲突。Android 键盘栏同步内置「直发」中文/语音输入条。 |
 | **📱 远程竖屏状态保留与自动记忆** | 断开或退出远程会话时**不再强行把被控 Mac 翻回横屏**，保留原先的竖屏方案；桌面端与 Android 端均按设备自动记住上次横竖屏选择，下次连上默认沿用。 |
 | **🖥️ 同窗左右 50% / 50% 双屏同控与指针修复** | 在单个远控窗口内左右并排实时操控两块远程显示器（8ms 悬停节流 + 先缩放再渲染降 CPU/内存），并修复 Slint 默认居中导致的左屏指针右偏 25% 问题。 |
 | **💾 双向文件传输 + 外接硬盘 / NAS 挂载浏览** | 升级被控端 `@roots` 根目录枚举：桌面端「磁盘」与 Android 端「文件」均支持直接浏览外接硬盘和 NAS（macOS `/Volumes/*`、Linux/DGX Spark `/mnt/*` 与 `/media/*`、Windows 全盘符含映射网络盘）。Android 端新增完整远程文件浏览器与**多选批量上传/下载**。 |
@@ -110,9 +113,9 @@ curl -fsSL https://raw.githubusercontent.com/AiyaFun/yundesk-public/main/deploy/
    grep -rl "your-server.example.com" apps/ | xargs sed -i 's/your-server.example.com/你的服务器IP或域名/g'
    ```
 4. **编译客户端**：
-   - **macOS (`arm64`)**：`xmake f -p macosx -a arm64 -m release --CROSSDESK_VERSION=2.2.3 --target_minver=14.0 -y && xmake build crossdesk && ./apps/desktop/scripts/macos/pkg_arm64.sh 2.2.3`
-   - **Windows (`x64`)**：`xmake f -p windows -a x64 -m release --CROSSDESK_VERSION=2.2.3 --CROSSDESK_PORTABLE=false --USE_CUDA=false -y && xmake b -y crossdesk && ./apps/desktop/scripts/windows/pkg.ps1 -Version 2.2.3 -Arch x64`
-   - **Android (`arm64`)**：`cd apps/android && ./gradlew --no-daemon :app:assembleRelease -PversionName=2.2.3 -PversionCode=20203 && ./gradlew --stop`
+   - **macOS (`arm64`)**：`xmake f -p macosx -a arm64 -m release --CROSSDESK_VERSION=2.2.5 --target_minver=14.0 -y && xmake build crossdesk && ./apps/desktop/scripts/macos/pkg_arm64.sh 2.2.5`
+   - **Windows (`x64`)**：`xmake f -p windows -a x64 -m release --CROSSDESK_VERSION=2.2.5 --CROSSDESK_PORTABLE=false --USE_CUDA=false -y && xmake b -y crossdesk && ./apps/desktop/scripts/windows/pkg.ps1 -Version 2.2.5 -Arch x64`
+   - **Android (`arm64`)**：`cd apps/android && ./gradlew --no-daemon :app:assembleRelease -PversionName=2.2.5 -PversionCode=20203 && ./gradlew --stop`
    - **iOS**：用 Xcode 打开 `apps/ios/CrossDeskMobile.xcodeproj` 编译。
 
 ---

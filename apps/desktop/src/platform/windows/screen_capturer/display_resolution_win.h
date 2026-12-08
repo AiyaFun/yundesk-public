@@ -239,6 +239,59 @@ ApplyWindowsDisplayResolution(const std::vector<DisplayInfo> &displays,
   return ApplyWindowsResolutionMode(device.c_str(), change.resolution);
 }
 
+// Display rotation in degrees (0/90/180/270), matching the macOS convention
+// used by the yundesk_display_orientation control message. Windows' DMDO_90 is
+// what Settings calls "Portrait" and DMDO_270 "Portrait (flipped)".
+inline int WindowsOrientationDegrees(DWORD orientation) {
+  switch (orientation) {
+    case DMDO_90: return 90;
+    case DMDO_180: return 180;
+    case DMDO_270: return 270;
+    default: return 0;
+  }
+}
+
+inline DWORD WindowsOrientationFromDegrees(int degrees) {
+  switch (degrees) {
+    case 90: return DMDO_90;
+    case 180: return DMDO_180;
+    case 270: return DMDO_270;
+    default: return DMDO_DEFAULT;
+  }
+}
+
+inline bool QueryWindowsDisplayOrientation(const wchar_t *device, int &degrees) {
+  DEVMODEW current{};
+  current.dmSize = sizeof(current);
+  if (!EnumDisplaySettingsW(device, ENUM_CURRENT_SETTINGS, &current))
+    return false;
+  degrees = WindowsOrientationDegrees(current.dmDisplayOrientation);
+  return true;
+}
+
+// Rotates the display and swaps width/height when switching between
+// landscape and portrait. The change is written to the registry so it
+// survives disconnects, like the macOS implementation.
+inline bool SetWindowsDisplayOrientation(const wchar_t *device, int degrees) {
+  DEVMODEW mode{};
+  mode.dmSize = sizeof(mode);
+  if (!EnumDisplaySettingsW(device, ENUM_CURRENT_SETTINGS, &mode))
+    return false;
+  const DWORD target = WindowsOrientationFromDegrees(degrees);
+  if (mode.dmDisplayOrientation == target) return true;
+  const bool was_portrait =
+      mode.dmDisplayOrientation == DMDO_90 || mode.dmDisplayOrientation == DMDO_270;
+  const bool to_portrait = target == DMDO_90 || target == DMDO_270;
+  if (was_portrait != to_portrait) std::swap(mode.dmPelsWidth, mode.dmPelsHeight);
+  mode.dmDisplayOrientation = target;
+  mode.dmFields |= DM_DISPLAYORIENTATION | DM_PELSWIDTH | DM_PELSHEIGHT;
+  if (ChangeDisplaySettingsExW(device, &mode, nullptr, CDS_TEST, nullptr) !=
+      DISP_CHANGE_SUCCESSFUL)
+    return false;
+  return ChangeDisplaySettingsExW(device, &mode, nullptr, CDS_UPDATEREGISTRY,
+                                  nullptr) == DISP_CHANGE_SUCCESSFUL;
+}
+
 } // namespace crossdesk
 
 #endif

@@ -1,11 +1,14 @@
 <div align="center">
+
+> [!IMPORTANT]
+> **Windows Installation Requirement**: Please install YunDesk (and place the installer / portable folder) in an **ASCII-only (English) directory path** (e.g. `C:\Program Files\YunDesk` or `D:\YunDesk`). Non-ASCII / Chinese characters in the installation or installer path may cause NSIS temp-file or runtime path issues.
   <img src="docs/images/yundesk-logo.png" width="120" height="120" alt="YunDesk Logo" />
   <h1>YunDesk</h1>
   <p><strong>Lightweight, ultra-fast, 100% self-hostable cross-platform remote desktop</strong></p>
   <p>Built on the extraordinary open-source project <a href="https://github.com/kunkundi/crossdesk">CrossDesk</a> (GPL-3.0)</p>
   <p><a href="README.md">English</a> · <a href="README_ZH.md">简体中文</a> · <a href="README_JA.md">日本語</a> · <a href="README_RU.md">Русский</a></p>
   <p>
-    <a href="https://github.com/AiyaFun/yundesk-public/releases/latest"><img src="https://img.shields.io/badge/Download-v2.2.3%20Releases-2563EB?style=flat-square" alt="Download" /></a>
+    <a href="https://github.com/AiyaFun/yundesk-public/releases/latest"><img src="https://img.shields.io/badge/Download-v2.2.5%20Releases-2563EB?style=flat-square" alt="Download" /></a>
     <img src="https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux%20ARM64%20%7C%20Android%20%7C%20iOS-2563EB?style=flat-square" alt="Platforms" />
     <img src="https://img.shields.io/badge/license-GPL--3.0--only-10B981?style=flat-square" alt="License: GPL-3.0-only" />
     <img src="https://img.shields.io/badge/upstream-kunkundi%2Fcrossdesk-F59E0B?style=flat-square" alt="Upstream: CrossDesk" />
@@ -48,7 +51,7 @@ Compared to upstream `kunkundi/crossdesk`, YunDesk adds focused workflow enhance
 
 | Area | What YunDesk Changed / Optimized |
 | :--- | :--- |
-| **🎙️ Direct Voice & IME Input + Custom Hardware Hotkey** | Replaced manual copy/paste with a sleek **Apple HUD dark frosted-glass floating capsule** on macOS (`v2.2.3`, vertically centered text & `Esc` keycap). Committed Chinese IME / voice dictation auto-streams directly into the remote focused text box after `220ms` (no "Send" button click required). Supports `Option` (one-shot speak & auto-close) and a **native AppKit `CGKeyCode` hardware shortcut recorder** in Settings so you can bind any conflict-free hotkey. Android adds an inline `"直发"` IME/voice draft bar inside the keyboard toolbar. |
+| **🎙️ Direct Voice & IME Input + Custom Hardware Hotkey** | Replaced manual copy/paste with a sleek **Apple HUD dark frosted-glass floating capsule** on macOS (`v2.2.5`, vertically centered text & `Esc` keycap). Committed Chinese IME / voice dictation auto-streams directly into the remote focused text box after `220ms` (no "Send" button click required). Supports `Option` (one-shot speak & auto-close) and a **native AppKit `CGKeyCode` hardware shortcut recorder** in Settings so you can bind any conflict-free hotkey. Android adds an inline `"直发"` IME/voice draft bar inside the keyboard toolbar. |
 | **📱 Remote Portrait Persistence** | Disconnecting or logging out no longer forcibly resets a remote Mac back to landscape. Both Desktop and Android remember your last per-device portrait/landscape choice and automatically restore it on reconnect. |
 | **🖥️ 50/50 Dual-Screen Split View & Pointer Alignment** | View and interact with two remote monitors side-by-side inside a single session window (8 ms mouse hover coalescing + pre-scaled rendering). Fixed Slint default horizontal centering that caused a 25% right pointer offset in the left split pane. |
 | **💾 Bidirectional File Transfer + External Drives & NAS** | Upgraded host `@roots` enumeration to expose external disks and mounted NAS volumes across all OSes: `/Volumes/*` on macOS, `/mnt/*`, `/media/*`, `/run/media/*` on Linux/DGX Spark, and all `A:\–Z:\` (including mapped network drives) on Windows. Added full **Android Remote File Browser** with multi-select batch upload & download. |
@@ -109,9 +112,9 @@ This public repository contains **zero hardcoded personal servers, keys, or secr
    grep -rl "your-server.example.com" apps/ | xargs sed -i 's/your-server.example.com/YOUR_SERVER_IP/g'
    ```
 4. **Build clients**:
-   - **macOS (`arm64`)**: `xmake f -p macosx -a arm64 -m release --CROSSDESK_VERSION=2.2.3 --target_minver=14.0 -y && xmake build crossdesk && ./apps/desktop/scripts/macos/pkg_arm64.sh 2.2.3`
-   - **Windows (`x64`)**: `xmake f -p windows -a x64 -m release --CROSSDESK_VERSION=2.2.3 --CROSSDESK_PORTABLE=false --USE_CUDA=false -y && xmake b -y crossdesk && ./apps/desktop/scripts/windows/pkg.ps1 -Version 2.2.3 -Arch x64`
-   - **Android (`arm64`)**: `cd apps/android && ./gradlew --no-daemon :app:assembleRelease -PversionName=2.2.3 -PversionCode=20203 && ./gradlew --stop`
+   - **macOS (`arm64`)**: `xmake f -p macosx -a arm64 -m release --CROSSDESK_VERSION=2.2.5 --target_minver=14.0 -y && xmake build crossdesk && ./apps/desktop/scripts/macos/pkg_arm64.sh 2.2.5`
+   - **Windows (`x64`)**: `xmake f -p windows -a x64 -m release --CROSSDESK_VERSION=2.2.5 --CROSSDESK_PORTABLE=false --USE_CUDA=false -y && xmake b -y crossdesk && ./apps/desktop/scripts/windows/pkg.ps1 -Version 2.2.5 -Arch x64`
+   - **Android (`arm64`)**: `cd apps/android && ./gradlew --no-daemon :app:assembleRelease -PversionName=2.2.5 -PversionCode=20203 && ./gradlew --stop`
    - **iOS**: Open `apps/ios/CrossDeskMobile.xcodeproj` in Xcode.
 
 ---
