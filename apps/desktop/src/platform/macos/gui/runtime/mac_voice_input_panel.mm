@@ -10,7 +10,7 @@
 
 @implementation YunDeskVoicePanel
 - (BOOL)canBecomeKeyWindow { return YES; }
-- (BOOL)canBecomeMainWindow { return NO; }
+- (BOOL)canBecomeMainWindow { return YES; }
 @end
 
 @interface YunDeskVoiceTextField : NSTextField
@@ -280,11 +280,11 @@
   NSString* text = [input_field_ stringValue];
   if (!text || [text length] == 0) return;
 
-  // Quick-voice mode (triggered by Option): wait 750ms after voice paste
-  // finishes so full sentences are never chopped mid-utterance.
+  // Quick-voice mode (triggered by Option): commit cleanly 350ms after voice paste
+  // finishes so full sentences land immediately without extra clicks.
   const uint64_t expected_gen = ++debounce_gen_;
   __weak YunDeskVoicePanelController* weakSelf = self;
-  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(750 * NSEC_PER_MSEC)),
+  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(350 * NSEC_PER_MSEC)),
                  dispatch_get_main_queue(), ^{
                    YunDeskVoicePanelController* strongSelf = weakSelf;
                    if (!strongSelf || strongSelf->debounce_gen_ != expected_gen) return;
