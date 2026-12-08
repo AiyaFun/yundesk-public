@@ -6,24 +6,48 @@ on:
       version:
         description: 'Version number'
         required: false
-        default: '2.0.7'
-  push:
-    paths:
-      - '.github/workflows/build-windows-yundesk.yml'
+        default: '2.0.12'
+      use_private_config:
+        description: 'Inject repository secrets for server & OTA key'
+        required: false
+        default: 'false'
 
 jobs:
   build-windows-x64:
     runs-on: windows-2022
     env:
-      VERSION_NUM: ${{ inputs.version || '2.0.7' }}
+      VERSION_NUM: ${{ inputs.version || '2.0.12' }}
       XMAKE_MIN_VERSION: "3.1.1"
       XMAKE_GLOBALDIR: D:\xmake_global
     steps:
+      - name: Cache xmake dependencies
+        uses: actions/cache@v4
+        with:
+          path: D:\xmake_global\.xmake\packages
+          key: windows-xmake-deps-x64-nocuda-v1
+          restore-keys: |
+            windows-xmake-deps-x64-nocuda-
+
       - name: Checkout code
         uses: actions/checkout@v5
 
       - name: Initialize submodules
         run: git submodule update --init --recursive
+
+      - name: Configure server endpoint (optional)
+        if: inputs.use_private_config == 'true'
+        shell: pwsh
+        env:
+          CFG_HOST: ${{ secrets.PRIVATE_SIGNAL_HOST }}
+        run: |
+          if ($env:CFG_HOST) {
+            Get-ChildItem -Path apps/desktop -Recurse -File | ForEach-Object {
+              $txt = [System.IO.File]::ReadAllText($_.FullName)
+              if ($txt.Contains("your-server.example.com")) {
+                [System.IO.File]::WriteAllText($_.FullName, $txt.Replace("your-server.example.com", $env:CFG_HOST))
+              }
+            }
+          }
 
       - name: Ensure minimum Xmake version
         uses: ./.github/actions/ensure-xmake
@@ -32,8 +56,14 @@ jobs:
 
       - name: Build and package Windows x64 installer
         shell: pwsh
+        env:
+          CFG_OTA_KEY: ${{ inputs.use_private_config == 'true' && secrets.PRIVATE_OTA_PUBKEY || '' }}
         run: |
-          xmake f -v -p windows -a x64 -m release --CROSSDESK_VERSION=$env:VERSION_NUM --CROSSDESK_PORTABLE=false --USE_CUDA=false -y
+          $extra = @()
+          if ($env:CFG_OTA_KEY) {
+            $extra += "--CROSSDESK_UPDATE_PUBLIC_KEY=$env:CFG_OTA_KEY"
+          }
+          xmake f -v -p windows -a x64 -m release --CROSSDESK_VERSION=$env:VERSION_NUM --CROSSDESK_PORTABLE=false --USE_CUDA=false @extra -y
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           xmake b -vy crossdesk
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -44,4 +74,5 @@ jobs:
         with:
           name: yundesk-win-x64-${{ env.VERSION_NUM }}
           path: ${{ github.workspace }}/apps/desktop/scripts/windows/*.exe
+          retention-days: 1
           if-no-files-found: error
