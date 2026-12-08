@@ -907,6 +907,9 @@ function setup_targets()
             end
             add_files(crossdesk_windows_resource, {defines = windows_resource_defines})
         elseif is_os("macosx") then
+            -- Keeps _pipe2 out of the libSystem imports so builds made on
+            -- macOS 27 still launch on older macOS (see the source file).
+            add_files("apps/desktop/src/platform/macos/pipe2_compat.c")
             -- xmake run starts the bare executable. TCC also needs the usage
             -- description when there is no application bundle on disk.
             add_ldflags("-Wl,-sectcreate,__TEXT,__info_plist," ..
