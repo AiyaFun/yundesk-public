@@ -284,8 +284,10 @@ void Data(const char* data, size_t size, const char*, size_t,
       return;
     }
     auto fb = json::parse(data, data + size, nullptr, false);
-    if (fb.is_object() && fb.value("type", "") == "file_browser") {
-      const std::string op = fb.value("op", "");
+    if (fb.is_object() && fb.contains("type") && fb["type"].is_string() &&
+        fb["type"].get<std::string>() == "file_browser") {
+      const std::string op = (fb.contains("op") && fb["op"].is_string())
+          ? fb["op"].get<std::string>() : std::string{};
       if (op == "prepare" && fb.contains("id")) {
         json reply{{"type", "file_browser"}, {"version", 1}, {"op", "reply"},
                    {"id", fb["id"]}, {"ok", true}};

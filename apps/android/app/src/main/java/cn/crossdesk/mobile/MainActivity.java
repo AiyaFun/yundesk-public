@@ -1278,11 +1278,14 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         });
         upBtn.setPadding(ui.dp(8),ui.dp(6),ui.dp(8),ui.dp(6));
         topRow.addView(upBtn,new LinearLayout.LayoutParams(-2,-2));
-        TextView uploadBtn=ui.action("上传手机文件",0xFF1A73E8,()->{
+        TextView rootsBtn=ui.action("硬盘/NAS",0xFF1A73E8,()->requestRemoteDir("@roots"));
+        rootsBtn.setPadding(ui.dp(10),ui.dp(6),ui.dp(8),ui.dp(6));
+        topRow.addView(rootsBtn,new LinearLayout.LayoutParams(-2,-2));
+        TextView uploadBtn=ui.action("上传文件",0xFF1A73E8,()->{
             if(remoteBrowserDialog!=null)remoteBrowserDialog.dismiss();
             pickLocalFilesToUpload();
         });
-        uploadBtn.setPadding(ui.dp(12),ui.dp(6),ui.dp(8),ui.dp(6));
+        uploadBtn.setPadding(ui.dp(10),ui.dp(6),ui.dp(8),ui.dp(6));
         topRow.addView(uploadBtn,new LinearLayout.LayoutParams(-2,-2));
         root.addView(topRow,new LinearLayout.LayoutParams(-1,-2));
         remoteBrowserPathView=ui.text("正在加载远端目录…",12,false);

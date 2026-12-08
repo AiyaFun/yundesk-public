@@ -426,15 +426,48 @@ FileBrowser::Json FileBrowser::Directory(const std::string& value, const std::fu
   try {
     Json entries = Json::array();
     if (value == "@roots") {
+      auto add_root = [&](const std::string& label, const std::string& p) {
+        std::error_code ec;
+        if (fs::is_directory(PathFromUtf8(p), ec)) {
+          entries.push_back({{"name", label}, {"path", p}, {"directory", true},
+                             {"size", 0}, {"modified", ""}, {"link", false}});
+        }
+      };
 #ifdef _WIN32
+      const auto home = Utf8(Home());
+      if (!home.empty()) add_root("主目录 (" + home + ")", home);
       for (char drive = 'A'; drive <= 'Z'; ++drive) {
         const std::string root = std::string(1, drive) + ":\\";
-        std::error_code ec;
-        if (fs::is_directory(PathFromUtf8(root), ec))
-          entries.push_back({{"name", root}, {"path", root}, {"directory", true}, {"size", 0}, {"modified", ""}, {"link", false}});
+        add_root(root, root);
       }
+#elif defined(__APPLE__)
+      const auto home = Utf8(Home());
+      if (!home.empty()) add_root("主目录 (~)", home);
+      {
+        std::error_code ec;
+        for (fs::directory_iterator it("/Volumes", ec), end; !ec && it != end; it.increment(ec)) {
+          const auto vname = Utf8(it->path().filename());
+          if (vname.empty() || vname[0] == '.') continue;
+          std::error_code sec;
+          if (!it->is_directory(sec)) continue;
+          add_root("外置 / NAS · " + vname, Utf8(it->path()));
+        }
+      }
+      add_root("根目录 (/)", "/");
 #else
-      entries.push_back({{"name", "/"}, {"path", "/"}, {"directory", true}, {"size", 0}, {"modified", ""}, {"link", false}});
+      const auto home = Utf8(Home());
+      if (!home.empty()) add_root("主目录 (~)", home);
+      for (const char* base : {"/mnt", "/media", "/run/media"}) {
+        std::error_code ec;
+        for (fs::directory_iterator it(base, ec), end; !ec && it != end; it.increment(ec)) {
+          const auto mname = Utf8(it->path().filename());
+          if (mname.empty() || mname[0] == '.') continue;
+          std::error_code sec;
+          if (!it->is_directory(sec)) continue;
+          add_root("外置 / NAS · " + mname, Utf8(it->path()));
+        }
+      }
+      add_root("根目录 (/)", "/");
 #endif
       return {{"ok", true}, {"path", value}, {"parent", ""}, {"entries", entries}, {"truncated", false}};
     }
