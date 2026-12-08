@@ -1,0 +1,71 @@
+name: Build YunDesk Linux ARM64 (NVIDIA DGX Spark)
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version number'
+        required: false
+        default: '2.1.1'
+
+jobs:
+  build-linux-arm64-spark:
+    runs-on: ubuntu-24.04-arm
+    container:
+      image: crossdesk/ubuntu20.04:buildenv-cuda12.6.3-gcc10-cmake3.31.6-pipewire0.3.48-xmake3.0.9-rust1.92.0
+      options: --user root
+    env:
+      VERSION_NUM: ${{ inputs.version || '2.1.1' }}
+      XMAKE_MIN_VERSION: "3.1.1"
+      CUDA_PATH: /usr/local/cuda
+      XMAKE_GLOBALDIR: /data
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v5
+        with:
+          submodules: recursive
+
+      - name: Ensure minimum Xmake version
+        uses: ./.github/actions/ensure-xmake
+        with:
+          minimum-version: ${{ env.XMAKE_MIN_VERSION }}
+          cache-key: linux-arm64-spark
+
+      - name: Ensure Linux desktop build dependencies
+        shell: bash
+        run: |
+          if ! pkg-config --exists dbus-1 'libsystemd >= 245' fribidi libdrm fuse fuse3; then
+            apt-get update
+            apt-get install -y --no-install-recommends \
+              libdbus-1-dev libsystemd-dev libfribidi-dev libdrm-dev libfuse-dev libfuse3-dev
+            rm -rf /var/lib/apt/lists/*
+          fi
+          if [[ ! -f /opt/crossdesk-pipewire-sdk/include/pipewire-0.3/pipewire/pipewire.h ||
+                ! -f /opt/crossdesk-pipewire-sdk/include/spa-0.2/spa/param/video/format-utils.h ]]; then
+            install-crossdesk-pipewire-sdk
+          fi
+
+      - name: Build YunDesk Linux ARM64 (CUDA + Wayland + X11)
+        run: |
+          xmake f -v --CROSSDESK_VERSION=${VERSION_NUM} --USE_CUDA=true --USE_WAYLAND=true \
+            --cc=gcc-10 --cxx=g++-10 --root -y
+          xmake b -vy --root crossdesk
+
+      - name: Package Linux ARM64 (.deb / AppImage)
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends xvfb xfce4 dbus
+          chmod +x ./apps/desktop/scripts/linux/pkg_arm64.sh
+          ./apps/desktop/scripts/linux/pkg_arm64.sh ${VERSION_NUM}
+          ls -lh *.deb *.AppImage *.tar.gz 2>/dev/null || true
+
+      - name: Upload Linux ARM64 (DGX Spark) package
+        uses: actions/upload-artifact@v6
+        with:
+          name: yundesk-linux-arm64-spark-${{ env.VERSION_NUM }}
+          path: |
+            *.deb
+            *.AppImage
+            *.tar.gz
+          retention-days: 7
+          if-no-files-found: error

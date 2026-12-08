@@ -101,3 +101,14 @@ curl -fsSL https://raw.githubusercontent.com/AiyaFun/yundesk-public/main/deploy/
 ## 📜 开源协议与合规声明
 
 本项目遵循 **[GNU General Public License v3.0 (GPL-3.0-only)](LICENSE)**，与原项目 [CrossDesk](https://github.com/kunkundi/crossdesk) 保持一致，完整保留原作者 **DI JUNKUN (`kunkundi`)** 及贡献者的版权声明。
+
+## 🚀 支持 NVIDIA DGX Spark（Linux ARM64）与 Windows ARM64
+
+YunDesk 原生支持 **NVIDIA DGX Spark**（Grace ARM64 + Blackwell GPU，Ubuntu ARM64 / Wayland & X11），内置 **CUDA 硬件编解码加速**：
+
+- 从 [GitHub Releases](https://github.com/AiyaFun/yundesk-public/releases) 下载 `yundesk-linux-arm64-*.deb`（或 `.AppImage`）
+- 在 DGX Spark 上一键安装：
+  ```bash
+  sudo apt install ./yundesk-linux-arm64-*.deb
+  ```
+- 同时支持 **Windows ARM64**（高通骁龙 / Surface / Mac 虚拟机 Win11 ARM）、**Windows x64**（含免安装便携版）、**macOS Apple Silicon**、**Android（支持双向文件浏览与传输）**、**iOS** 与 **鸿蒙**。

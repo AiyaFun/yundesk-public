@@ -100,3 +100,14 @@ This public repository contains **zero hardcoded personal servers, keys, or secr
 ## 📜 License
 
 Licensed under **[GNU General Public License v3.0 (GPL-3.0-only)](LICENSE)**, identical to upstream [CrossDesk](https://github.com/kunkundi/crossdesk). All original copyright notices by **DI JUNKUN (`kunkundi`)** and contributors are preserved intact.
+
+## 🚀 NVIDIA DGX Spark (Linux ARM64) Support
+
+YunDesk natively supports **NVIDIA DGX Spark** (Grace ARM64 + Blackwell GPU, Ubuntu ARM64 / Wayland & X11) with **CUDA hardware-accelerated encoding/decoding**:
+
+- Download `yundesk-linux-arm64-spark-*.deb` (or `.AppImage`) from [GitHub Releases](https://github.com/AiyaFun/yundesk-public/releases)
+- Install on DGX Spark:
+  ```bash
+  sudo apt install ./yundesk-linux-arm64-*.deb
+  ```
+- Also supports **Windows ARM64** (Snapdragon X / Surface / Mac VM Win11 ARM) alongside **Windows x64**, **macOS Apple Silicon**, **Android**, **iOS**, and **HarmonyOS**.

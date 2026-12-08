@@ -8,6 +8,7 @@ import android.os.Build;
 import android.os.CancellationSignal;
 import android.util.SparseIntArray;
 import android.view.*;
+import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.*;
 import java.util.HashMap;
@@ -22,14 +23,15 @@ final class RemoteKeyboard extends LinearLayout {
     private final SessionControls.Actions actions;
     final RemoteKeyboardInput editor;
     private final Runnable changed;
-    private final LinearLayout toolbar,keys;
-    private final TextView switchButton,lettersButton,functionsButton;
+    private final LinearLayout toolbar,keys,draftBar;
+    private final EditText draftInput;
+    private final TextView switchButton,draftToggle,lettersButton,functionsButton;
     private final LinearLayout quickKeys;
     private final HorizontalScrollView quickScroll;
     private final TextView panelTitle;
     private final RemoteShortcutPanel shortcutPanel;
     private String hostPlatform="unknown";
-    private boolean shortcuts;
+    private boolean shortcuts,draftMode;
     private final Set<Integer> modifiers=new LinkedHashSet<>();
     private final SparseIntArray heights=new SparseIntArray();
     private boolean opened,computer,functions,imeVisible,measuring,switching,targetComputer;
@@ -51,12 +53,37 @@ final class RemoteKeyboard extends LinearLayout {
             public void key(int code){actions.key(code);}
         });
         shortcutPanel=new RemoteShortcutPanel(context,ui,this::sendShortcut,()->{render();changed.run();});
+        draftBar=ui.row();draftBar.setGravity(Gravity.CENTER_VERTICAL);draftBar.setPadding(ui.dp(8),ui.dp(6),ui.dp(8),ui.dp(4));draftBar.setVisibility(GONE);
+        draftInput=new EditText(context);
+        draftInput.setSingleLine(true);
+        draftInput.setHint("语音说话或输入文本，直发远端...");
+        draftInput.setTextSize(14);
+        draftInput.setPadding(ui.dp(12),ui.dp(6),ui.dp(12),ui.dp(6));
+        draftInput.setImeOptions(EditorInfo.IME_ACTION_SEND|EditorInfo.IME_FLAG_NO_EXTRACT_UI);
+        draftInput.setOnEditorActionListener((v,actionId,event)->{
+            if(actionId==EditorInfo.IME_ACTION_SEND||actionId==EditorInfo.IME_ACTION_DONE){commitDraft(true);return true;}
+            return false;
+        });
+        draftBar.addView(draftInput,new LayoutParams(0,ui.dp(36),1));
+        TextView draftSend=button("发送",()->commitDraft(false));
+        draftSend.setPadding(ui.dp(10),0,ui.dp(10),0);
+        LayoutParams sendLp=new LayoutParams(-2,ui.dp(34));sendLp.leftMargin=ui.dp(6);
+        draftBar.addView(draftSend,sendLp);
+        TextView draftSendEnter=button("发送 ↵",()->commitDraft(true));
+        draftSendEnter.setTextColor(Color.WHITE);
+        draftSendEnter.setBackground(ui.background(0xFF1A73E8,8));
+        draftSendEnter.setPadding(ui.dp(10),0,ui.dp(10),0);
+        LayoutParams enterLp=new LayoutParams(-2,ui.dp(34));enterLp.leftMargin=ui.dp(6);
+        draftBar.addView(draftSendEnter,enterLp);
+        addView(draftBar,new LayoutParams(-1,ui.dp(48)));
         FrameLayout header=new FrameLayout(context);addView(header,new LayoutParams(-1,ui.dp(44)));
         header.addView(editor,new FrameLayout.LayoutParams(1,1,Gravity.BOTTOM));
         toolbar=ui.row();toolbar.setGravity(Gravity.CENTER_VERTICAL);toolbar.setPadding(ui.dp(6),0,ui.dp(6),0);
         header.addView(toolbar,new FrameLayout.LayoutParams(-1,-1));
         switchButton=button(L10n.tr("电脑键盘"),()->{shortcuts=false;switchKeyboard();});switchButton.setPadding(ui.dp(8),0,ui.dp(8),0);
         toolbar.addView(switchButton,new LayoutParams(-2,-1));
+        draftToggle=button("直发",this::toggleDraftMode);draftToggle.setPadding(ui.dp(8),0,ui.dp(8),0);
+        toolbar.addView(draftToggle,new LayoutParams(-2,ui.dp(32)));
         LinearLayout pages=ui.row();pages.setGravity(Gravity.CENTER);toolbar.addView(pages,new LayoutParams(0,-1,1));
         quickScroll=new HorizontalScrollView(context);quickScroll.setHorizontalScrollBarEnabled(false);
         quickKeys=ui.row();quickScroll.addView(quickKeys);pages.addView(quickScroll,new LayoutParams(-1,-1));
@@ -89,7 +116,24 @@ final class RemoteKeyboard extends LinearLayout {
         int available=getParent() instanceof View?((View)getParent()).getMeasuredHeight()-ui.dp(44):height;
         return available>0?Math.min(height,available):height;
     }
-    int preferredHeight(){return ui.dp(44)+(computer?keyAreaHeight():0);}
+    int preferredHeight(){return ui.dp(44)+(draftMode&&!computer?ui.dp(48):0)+(computer?keyAreaHeight():0);}
+    private void toggleDraftMode(){
+        if(!opened)return;
+        draftMode=!draftMode;
+        if(draftMode&&computer){shortcuts=false;switchKeyboard();}
+        render();changed.run();
+        if(!computer)post(()->normalIme(true));
+    }
+    private void commitDraft(boolean pressEnter){
+        String text=draftInput.getText()==null?"":draftInput.getText().toString();
+        if(!text.isEmpty()){
+            actions.text(text);
+            draftInput.setText("");
+            if(pressEnter)postDelayed(()->actions.key(13),60);
+        }else if(pressEnter){
+            actions.key(13);
+        }
+    }
     void toggle(){if(opened)close();else open();}
     void open(){
         opened=true;computer=shortcuts=false;modifiers.clear();setVisibility(VISIBLE);render();changed.run();
@@ -189,13 +233,15 @@ final class RemoteKeyboard extends LinearLayout {
     private void normalIme(boolean show){
         InputMethodManager manager=getContext().getSystemService(InputMethodManager.class);
         if(show){
-            if(computer)editor.requestFocus();else editor.start();
-            editor.requestFocus();
-            manager.showSoftInput(editor,0);
-            editor.postDelayed(()->{
+            View target=(draftMode&&!computer)?draftInput:editor;
+            if(target==editor){if(computer)editor.requestFocus();else editor.start();}
+            else{editor.pause();}
+            target.requestFocus();
+            manager.showSoftInput(target,0);
+            target.postDelayed(()->{
                 if(opened&&!computer&&!imeVisible){
-                    editor.requestFocus();
-                    manager.showSoftInput(editor,0);
+                    target.requestFocus();
+                    manager.showSoftInput(target,0);
                 }
             },120);
         }
@@ -203,6 +249,14 @@ final class RemoteKeyboard extends LinearLayout {
     }
     private void render(){
         setBackgroundColor(dark()?0xFF202124:0xFFE8EAED);
+        boolean showDraft=draftMode&&!computer;
+        draftBar.setVisibility(showDraft?VISIBLE:GONE);
+        draftInput.setTextColor(foreground());
+        draftInput.setHintTextColor(dark()?0xFF9AA0A6:0xFF5F6368);
+        draftInput.setBackground(ui.background(dark()?0xFF303134:Color.WHITE,8));
+        draftToggle.setVisibility(computer?GONE:VISIBLE);
+        draftToggle.setTextColor(showDraft?(dark()?0xFFA8C7FA:0xFF185ABC):foreground());
+        draftToggle.setBackground(ui.background(showDraft?(dark()?0xFF394457:0xFFD2E3FC):Color.TRANSPARENT,6));
         switchButton.setText(computer?L10n.tr("系统键盘"):L10n.tr("电脑键盘"));switchButton.setTextColor(foreground());
         lettersButton.setVisibility(computer&&!shortcuts?VISIBLE:GONE);functionsButton.setVisibility(computer&&!shortcuts?VISIBLE:GONE);
         quickScroll.setVisibility(computer?GONE:VISIBLE);panelTitle.setVisibility(computer&&shortcuts?VISIBLE:GONE);panelTitle.setTextColor(foreground());

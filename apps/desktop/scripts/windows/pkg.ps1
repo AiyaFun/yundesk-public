@@ -1,7 +1,7 @@
 param(
   [Parameter(Mandatory = $true)]
   [string]$Version,
-  [ValidateSet("x64", "x86")]
+  [ValidateSet("x64", "x86", "arm64")]
   [string]$Arch = "x64",
   [switch]$Portable,
   [string]$BuildRoot = (Join-Path $PSScriptRoot "..\..\..\..\build")
@@ -76,7 +76,7 @@ if (!$Portable) { $requiredFiles += @("crossdesk_updater.exe", "crossdesk_unlock
 $payload = @(foreach ($name in $requiredFiles) { Join-Path $releaseDir $name })
 $payload += @(Get-ChildItem -LiteralPath $releaseDir -File -Filter "*.dll" |
     Where-Object { $_.Name -notin $requiredFiles } | ForEach-Object FullName)
-$expectedMachine = if ($Arch -eq "x86") { 0x014c } else { 0x8664 }
+$expectedMachine = if ($Arch -eq "x86") { 0x014c } elseif ($Arch -eq "arm64") { 0xaa64 } else { 0x8664 }
 foreach ($file in $payload) {
   $reader = [System.IO.BinaryReader]::new([System.IO.File]::OpenRead($file))
   try {

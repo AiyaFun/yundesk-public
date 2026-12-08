@@ -31,6 +31,7 @@ final class NativeSession implements AutoCloseable {
         void clipboard(String text);
         void statistics(RemoteNetworkStatistics.Snapshot value);
         default void fileTransfer(String name,double progress,boolean sending,File received) { }
+        default void remoteFiles(JSONObject message) { }
         default void controlFeedback(String message) { }
         default void privacyChanged() { }
         default void displayResolutionFailed(long requestId) { }
@@ -94,6 +95,7 @@ final class NativeSession implements AutoCloseable {
     private volatile AudioPlayer audio;
     private final SessionDocuments documents;
     private boolean sendingFile;
+    private final java.util.ArrayDeque<android.net.Uri> uploadQueue = new java.util.ArrayDeque<>();
     private final Runnable fileTick=new Runnable(){public void run(){
         execute(()->{boolean sending=connected&&handle!=0&&nPumpFiles(handle);if(!closed)main.postDelayed(this,sending?10:1000);});
     }};
@@ -328,8 +330,12 @@ final class NativeSession implements AutoCloseable {
                 } else if(type==10){
                     String name=event.getString("name"),path=event.optString("path");
                     double progress=event.getDouble("progress");boolean sending=event.getBoolean("sending");
-                    ui(()->{if(sending&&(progress<0||progress>=1))sendingFile=false;
-                        listener.fileTransfer(name,progress,sending,path.isEmpty()?null:new File(path));});
+                    ui(()->{
+                        if(sending&&(progress<0||progress>=1)){sendingFile=false;pumpUploadQueue();}
+                        listener.fileTransfer(name,progress,sending,path.isEmpty()?null:new File(path));
+                    });
+                } else if (type == 12) {
+                    ui(() -> listener.remoteFiles(event));
                 }
             } catch (Exception error) {
                 if (type == 3) fail(L10n.tr("设备身份保存失败，请检查安全存储"));
@@ -492,17 +498,44 @@ final class NativeSession implements AutoCloseable {
         });
     }
     void sendFile(android.net.Uri uri){
-        if(closed||viewOnly)return;
-        if(sendingFile){listener.controlFeedback(L10n.tr("请等待当前文件发送完成"));return;}
+        if(closed||viewOnly||uri==null)return;
+        uploadQueue.addLast(uri);
+        if(sendingFile){
+            listener.controlFeedback(L10n.format("已加入传输队列（待发送 {0} 个）",uploadQueue.size()));
+            return;
+        }
+        pumpUploadQueue();
+    }
+    void sendFiles(java.util.List<android.net.Uri> uris){
+        if(closed||viewOnly||uris==null||uris.isEmpty())return;
+        for(android.net.Uri u:uris){if(u!=null)uploadQueue.addLast(u);}
+        if(sendingFile){
+            listener.controlFeedback(L10n.format("已加入传输队列（待发送 {0} 个）",uploadQueue.size()));
+            return;
+        }
+        pumpUploadQueue();
+    }
+    private void pumpUploadQueue(){
+        if(closed||viewOnly||sendingFile||uploadQueue.isEmpty())return;
+        android.net.Uri next=uploadQueue.pollFirst();
+        if(next==null)return;
         sendingFile=true;listener.fileTransfer(L10n.tr("正在读取所选文件…"),0,true,null);
-        documents.prepare(uri,new SessionDocuments.Prepared(){
+        documents.prepare(next,new SessionDocuments.Prepared(){
             public void ready(File file,String name){execute(()->{
                 if(viewOnly||!connected||!nSendFile(handle,file.getAbsolutePath(),name.getBytes(StandardCharsets.UTF_8))){
-                    file.delete();ui(()->{sendingFile=false;listener.fileTransfer(name,-1,true,null);});
+                    file.delete();ui(()->{sendingFile=false;listener.fileTransfer(name,-1,true,null);pumpUploadQueue();});
                 }
             });}
-            public void failed(){ui(()->{sendingFile=false;listener.fileTransfer(L10n.tr("所选文件（无法读取或空间不足）"),-1,true,null);});}
+            public void failed(){ui(()->{sendingFile=false;listener.fileTransfer(L10n.tr("所选文件（无法读取或空间不足）"),-1,true,null);pumpUploadQueue();});}
         });
+    }
+    void fileBrowserList(int reqId, String path){
+        if(closed)return;
+        execute(()->{if(connected&&handle!=0)nFileBrowserList(handle,reqId,path==null?"":path);});
+    }
+    void fileBrowserDownload(int reqId, String path){
+        if(closed||path==null||path.isEmpty())return;
+        execute(()->{if(connected&&handle!=0)nFileBrowserDownload(handle,reqId,path);});
     }
     void saveFile(File file,android.net.Uri destination){
         if(closed)return;
@@ -550,6 +583,8 @@ final class NativeSession implements AutoCloseable {
     private static native void nFileDirectory(long handle,String directory);
     private static native boolean nSendFile(long handle,String path,byte[] name);
     private static native boolean nPumpFiles(long handle);
+    private static native boolean nFileBrowserList(long handle,int reqId,String path);
+    private static native boolean nFileBrowserDownload(long handle,int reqId,String path);
     private static native void nSurface(long handle, Surface surface);
     private static native void nVerifySignaling(long handle, boolean afterBackground);
     private static native void nDestroy(long handle);

@@ -1247,9 +1247,125 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         if(!remoteServiceAvailable){controlFeedback(L10n.tr("请在远端启用 CrossDesk 系统服务后重试"));return;}
         session.secureAttention();
     }
+    private int remoteBrowserReqId = 1;
+    private String remoteBrowserPath = "";
+    private String remoteBrowserParent = "";
+    private AlertDialog remoteBrowserDialog;
+    private TextView remoteBrowserPathView;
+    private LinearLayout remoteBrowserList;
     private void chooseFile(){
         if(!ready||session==null)return;
-        openDocument(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"),PICK_FILE);
+        openRemoteFileBrowser();
+    }
+    private void pickLocalFilesToUpload(){
+        if(!ready||session==null)return;
+        Intent intent=new Intent(Intent.ACTION_OPEN_DOCUMENT)
+                .addCategory(Intent.CATEGORY_OPENABLE)
+                .setType("*/*")
+                .putExtra(Intent.EXTRA_ALLOW_MULTIPLE,true);
+        openDocument(intent,PICK_FILE);
+    }
+    private void openRemoteFileBrowser(){
+        if(!ready||session==null)return;
+        LinearLayout root=ui.column();
+        root.setPadding(ui.dp(14),ui.dp(10),ui.dp(14),ui.dp(10));
+        LinearLayout topRow=ui.row();
+        topRow.setGravity(Gravity.CENTER_VERTICAL);
+        TextView upBtn=ui.action("↑ 上一级",0xFF1A73E8,()->{
+            if(session==null)return;
+            String target=remoteBrowserParent.isEmpty()?"@roots":remoteBrowserParent;
+            requestRemoteDir(target);
+        });
+        upBtn.setPadding(ui.dp(8),ui.dp(6),ui.dp(8),ui.dp(6));
+        topRow.addView(upBtn,new LinearLayout.LayoutParams(-2,-2));
+        TextView uploadBtn=ui.action("上传手机文件",0xFF1A73E8,()->{
+            if(remoteBrowserDialog!=null)remoteBrowserDialog.dismiss();
+            pickLocalFilesToUpload();
+        });
+        uploadBtn.setPadding(ui.dp(12),ui.dp(6),ui.dp(8),ui.dp(6));
+        topRow.addView(uploadBtn,new LinearLayout.LayoutParams(-2,-2));
+        root.addView(topRow,new LinearLayout.LayoutParams(-1,-2));
+        remoteBrowserPathView=ui.text("正在加载远端目录…",12,false);
+        remoteBrowserPathView.setTextColor(0xFF5F6368);
+        remoteBrowserPathView.setPadding(ui.dp(4),ui.dp(4),ui.dp(4),ui.dp(8));
+        root.addView(remoteBrowserPathView,new LinearLayout.LayoutParams(-1,-2));
+        ScrollView scroll=new ScrollView(this);
+        remoteBrowserList=ui.column();
+        scroll.addView(remoteBrowserList,new ScrollView.LayoutParams(-1,-2));
+        root.addView(scroll,new LinearLayout.LayoutParams(-1,ui.dp(340)));
+        remoteBrowserDialog=new AlertDialog.Builder(this)
+                .setTitle("双向文件传输 · 远端文件")
+                .setView(root)
+                .setNegativeButton("关闭",null)
+                .create();
+        remoteBrowserDialog.setOnDismissListener(d->{
+            remoteBrowserDialog=null;remoteBrowserList=null;remoteBrowserPathView=null;
+        });
+        remoteBrowserDialog.show();
+        requestRemoteDir(remoteBrowserPath);
+    }
+    private void requestRemoteDir(String path){
+        if(!ready||session==null)return;
+        if(remoteBrowserPathView!=null)remoteBrowserPathView.setText("加载中: "+(path.isEmpty()?"主目录":path));
+        session.fileBrowserList(++remoteBrowserReqId,path);
+    }
+    private static String formatFileBytes(long bytes){
+        if(bytes<1024)return bytes+" B";
+        if(bytes<1024*1024)return String.format(java.util.Locale.US,"%.1f KB",bytes/1024.0);
+        if(bytes<1024L*1024*1024)return String.format(java.util.Locale.US,"%.1f MB",bytes/(1024.0*1024.0));
+        return String.format(java.util.Locale.US,"%.2f GB",bytes/(1024.0*1024.0*1024.0));
+    }
+    @Override public void remoteFiles(JSONObject msg){
+        if(remoteBrowserDialog==null||remoteBrowserList==null)return;
+        if(!msg.optBoolean("ok",false)){
+            String err=msg.optString("message","无法读取远端目录");
+            if(remoteBrowserPathView!=null)remoteBrowserPathView.setText("读取失败: "+err);
+            return;
+        }
+        if(!msg.has("entries"))return;
+        remoteBrowserPath=msg.optString("path","");
+        remoteBrowserParent=msg.optString("parent","");
+        if(remoteBrowserPathView!=null)remoteBrowserPathView.setText(remoteBrowserPath.isEmpty()?"/":remoteBrowserPath);
+        remoteBrowserList.removeAllViews();
+        JSONArray entries=msg.optJSONArray("entries");
+        if(entries==null||entries.length()==0){
+            TextView empty=ui.text("（空目录）",13,false);
+            empty.setPadding(ui.dp(8),ui.dp(16),ui.dp(8),ui.dp(16));
+            remoteBrowserList.addView(empty);
+            return;
+        }
+        for(int i=0;i<entries.length();i++){
+            JSONObject item=entries.optJSONObject(i);
+            if(item==null)continue;
+            String name=item.optString("name","");
+            boolean isDir=item.optBoolean("directory",false);
+            long size=item.optLong("size",0);
+            String explicitPath=item.optString("path","");
+            String fullPath;
+            if(!explicitPath.isEmpty()){
+                fullPath=explicitPath;
+            }else if(remoteBrowserPath.endsWith("/")||remoteBrowserPath.endsWith("\\")){
+                fullPath=remoteBrowserPath+name;
+            }else{
+                String sep=remoteBrowserPath.contains("\\")?"\\":"/";
+                fullPath=remoteBrowserPath.isEmpty()?name:(remoteBrowserPath+sep+name);
+            }
+            TextView row=ui.text((isDir?"📁 ":"📄 ")+name+(isDir?"":"  ·  "+formatFileBytes(size)),14,isDir);
+            row.setPadding(ui.dp(8),ui.dp(11),ui.dp(8),ui.dp(11));
+            row.setSingleLine(true);
+            row.setEllipsize(TextUtils.TruncateAt.MIDDLE);
+            row.setOnClickListener(v->{
+                if(isDir){
+                    requestRemoteDir(fullPath);
+                }else if(session!=null){
+                    session.fileBrowserDownload(++remoteBrowserReqId,fullPath);
+                    toast("正在从远端获取: "+name);
+                    if(remoteBrowserDialog!=null)remoteBrowserDialog.dismiss();
+                }
+            });
+            remoteBrowserList.addView(row,new LinearLayout.LayoutParams(-1,-2));
+            ui.divider(remoteBrowserList);
+        }
     }
     private void saveReceivedFile(){
         if(!ready||session==null||receivedFile==null)return;
@@ -1269,8 +1385,22 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         NativeSession source=documentSession;java.io.File saved=documentToSave;
         documentSession=null;documentToSave=null;mainHandler.removeCallbacks(documentTimeout);
         pictureInPicture.choosingDocument(false);updatePictureInPicture();
-        if(source==null||source!=session||!ready||result!=RESULT_OK||data==null||data.getData()==null)return;
-        if(request==PICK_FILE)source.sendFile(data.getData());else if(saved!=null)source.saveFile(saved,data.getData());
+        if(source==null||source!=session||!ready||result!=RESULT_OK||data==null)return;
+        if(request==PICK_FILE){
+            java.util.ArrayList<android.net.Uri> uris=new java.util.ArrayList<>();
+            ClipData clip=data.getClipData();
+            if(clip!=null&&clip.getItemCount()>0){
+                for(int i=0;i<clip.getItemCount();i++){
+                    android.net.Uri u=clip.getItemAt(i).getUri();
+                    if(u!=null)uris.add(u);
+                }
+            }else if(data.getData()!=null){
+                uris.add(data.getData());
+            }
+            if(!uris.isEmpty())source.sendFiles(uris);
+        }else if(saved!=null&&data.getData()!=null){
+            source.saveFile(saved,data.getData());
+        }
     }
     @Override public void fileTransfer(String name,double progress,boolean sending,java.io.File received){
         if(!ready)return;

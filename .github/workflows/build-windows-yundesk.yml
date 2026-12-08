@@ -1,4 +1,4 @@
-name: Build YunDesk Windows x64
+name: Build YunDesk Windows (x64 & ARM64)
 
 on:
   workflow_dispatch:
@@ -6,27 +6,39 @@ on:
       version:
         description: 'Version number'
         required: false
-        default: '2.0.12'
+        default: '2.1.1'
+      arch:
+        description: 'Target Windows architecture (x64 or arm64)'
+        required: false
+        default: 'x64'
       use_private_config:
         description: 'Inject repository secrets for server & OTA key'
         required: false
         default: 'false'
 
 jobs:
-  build-windows-x64:
-    runs-on: windows-2022
+  build-windows:
+    runs-on: ${{ inputs.arch == 'arm64' && 'windows-11-arm' || 'windows-2022' }}
     env:
-      VERSION_NUM: ${{ inputs.version || '2.0.12' }}
+      VERSION_NUM: ${{ inputs.version || '2.1.1' }}
+      TARGET_ARCH: ${{ inputs.arch || 'x64' }}
       XMAKE_MIN_VERSION: "3.1.1"
       XMAKE_GLOBALDIR: D:\xmake_global
     steps:
+      - name: Prepare xmake global dir
+        shell: pwsh
+        run: |
+          if (!(Test-Path "D:\")) {
+            echo "XMAKE_GLOBALDIR=C:\xmake_global" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          }
+
       - name: Cache xmake dependencies
         uses: actions/cache@v4
         with:
-          path: D:\xmake_global\.xmake\packages
-          key: windows-xmake-deps-x64-nocuda-v1
+          path: ${{ env.XMAKE_GLOBALDIR }}\.xmake\packages
+          key: windows-xmake-deps-${{ env.TARGET_ARCH }}-nocuda-v1
           restore-keys: |
-            windows-xmake-deps-x64-nocuda-
+            windows-xmake-deps-${{ env.TARGET_ARCH }}-nocuda-
 
       - name: Checkout code
         uses: actions/checkout@v5
@@ -54,7 +66,15 @@ jobs:
         with:
           minimum-version: ${{ env.XMAKE_MIN_VERSION }}
 
-      - name: Build and package Windows x64 installer
+      - name: Ensure NSIS (for ARM64 runner if missing)
+        shell: pwsh
+        run: |
+          if (!(Get-Command makensis -ErrorAction SilentlyContinue)) {
+            choco install nsis -y --no-progress
+            echo "C:\Program Files (x86)\NSIS" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          }
+
+      - name: Build and package Windows installer + portable zip
         shell: pwsh
         env:
           CFG_OTA_KEY: ${{ inputs.use_private_config == 'true' && secrets.PRIVATE_OTA_PUBKEY || '' }}
@@ -63,16 +83,21 @@ jobs:
           if ($env:CFG_OTA_KEY) {
             $extra += "--CROSSDESK_UPDATE_PUBLIC_KEY=$env:CFG_OTA_KEY"
           }
-          xmake f -v -p windows -a x64 -m release --CROSSDESK_VERSION=$env:VERSION_NUM --CROSSDESK_PORTABLE=false --USE_CUDA=false @extra -y
+          xmake f -v -p windows -a $env:TARGET_ARCH -m release --CROSSDESK_VERSION=$env:VERSION_NUM --CROSSDESK_PORTABLE=false --USE_CUDA=false @extra -y
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           xmake b -vy crossdesk
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          ./apps/desktop/scripts/windows/pkg.ps1 -Version $env:VERSION_NUM -Arch x64
+          ./apps/desktop/scripts/windows/pkg.ps1 -Version $env:VERSION_NUM -Arch $env:TARGET_ARCH
+          # Also archive a ready-to-run zip to bypass NSIS temp-folder antivirus locks
+          $releaseDir = "build\windows\$($env:TARGET_ARCH)\release"
+          Compress-Archive -Path "$releaseDir\*" -DestinationPath "apps\desktop\scripts\windows\yundesk-win-$($env:TARGET_ARCH)-portable-$($env:VERSION_NUM).zip" -Force
 
-      - name: Upload Windows x64 installer
+      - name: Upload Windows installer and portable archive
         uses: actions/upload-artifact@v6
         with:
-          name: yundesk-win-x64-${{ env.VERSION_NUM }}
-          path: ${{ github.workspace }}/apps/desktop/scripts/windows/*.exe
+          name: yundesk-win-${{ env.TARGET_ARCH }}-${{ env.VERSION_NUM }}
+          path: |
+            ${{ github.workspace }}/apps/desktop/scripts/windows/*.exe
+            ${{ github.workspace }}/apps/desktop/scripts/windows/*.zip
           retention-days: 1
           if-no-files-found: error

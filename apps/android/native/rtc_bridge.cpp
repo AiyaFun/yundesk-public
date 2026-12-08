@@ -283,6 +283,18 @@ void Data(const char* data, size_t size, const char*, size_t,
       ctx->owner->Send(kControlStream, *proof);
       return;
     }
+    auto fb = json::parse(data, data + size, nullptr, false);
+    if (fb.is_object() && fb.value("type", "") == "file_browser") {
+      const std::string op = fb.value("op", "");
+      if (op == "prepare" && fb.contains("id")) {
+        json reply{{"type", "file_browser"}, {"version", 1}, {"op", "reply"},
+                   {"id", fb["id"]}, {"ok", true}};
+        ctx->owner->Send(kControlStream, reply.dump());
+        return;
+      }
+      ctx->owner->Event(12, data, size);
+      return;
+    }
     RemoteAction action{};
     if (action.from_json(std::string(data, size))) {
       if (action.type == ControlType::host_infomation) {
@@ -693,6 +705,26 @@ extern "C" JNIEXPORT jboolean JNICALL JNI_METHOD(nPumpFiles)(JNIEnv*, jclass, jl
   if (!s || s->stopping) return false;
   s->files.Pump();
   return s->files.Sending();
+}
+extern "C" JNIEXPORT jboolean JNICALL JNI_METHOD(nFileBrowserList)(
+    JNIEnv* env, jclass, jlong handle, jint req_id, jstring path) {
+  auto* s = From(handle);
+  if (!s || !s->controller || s->stopping) return false;
+  const std::string payload = json{
+      {"type", "file_browser"}, {"version", 1}, {"id", req_id},
+      {"op", "list"}, {"path", path ? String(env, path) : std::string{}}}.dump();
+  return MiniRtcSendReliableDataFrame(s->controller, payload.data(), payload.size(), kControlStream) == 0;
+}
+extern "C" JNIEXPORT jboolean JNICALL JNI_METHOD(nFileBrowserDownload)(
+    JNIEnv* env, jclass, jlong handle, jint req_id, jstring path) {
+  auto* s = From(handle);
+  if (!s || !s->controller || s->stopping || !path) return false;
+  const std::string p = String(env, path);
+  if (p.empty()) return false;
+  const std::string payload = json{
+      {"type", "file_browser"}, {"version", 1}, {"id", req_id},
+      {"op", "copy"}, {"paths", json::array({p})}, {"destination", "/mobile"}}.dump();
+  return MiniRtcSendReliableDataFrame(s->controller, payload.data(), payload.size(), kControlStream) == 0;
 }
 extern "C" JNIEXPORT jboolean JNICALL JNI_METHOD(nAnnouncementRequest)(
     JNIEnv* env, jclass, jlong handle, jbyteArray data) {

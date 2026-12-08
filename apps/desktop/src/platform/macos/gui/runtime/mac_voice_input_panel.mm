@@ -5,7 +5,16 @@
 #include <cstdint>
 #include <utility>
 
+@interface YunDeskVoicePanel : NSPanel
+@end
+
+@implementation YunDeskVoicePanel
+- (BOOL)canBecomeKeyWindow { return YES; }
+- (BOOL)canBecomeMainWindow { return NO; }
+@end
+
 @interface YunDeskVoiceTextField : NSTextField
+@property(nonatomic, copy) void (^onCmdEnter)(void);
 @end
 
 @implementation YunDeskVoiceTextField
@@ -18,6 +27,12 @@
     NSEventModifierFlags flags =
         [event modifierFlags] & NSEventModifierFlagDeviceIndependentFlagsMask;
     if (flags == NSEventModifierFlagCommand) {
+      if ([event keyCode] == 36 || [event keyCode] == 76) {
+        if (self.onCmdEnter) {
+          self.onCmdEnter();
+          return YES;
+        }
+      }
       NSString* chars = [[event charactersIgnoringModifiers] lowercaseString];
       if ([chars isEqualToString:@"v"]) {
         if ([NSApp sendAction:@selector(paste:) to:nil from:self]) return YES;
@@ -52,7 +67,7 @@
 
 @interface YunDeskVoicePanelController : NSObject <NSTextFieldDelegate, NSWindowDelegate> {
  @public
-  NSWindow* panel_;
+  YunDeskVoicePanel* panel_;
   YunDeskVoiceTextField* input_field_;
   std::function<void(const std::string&)> on_commit_;
   std::function<void()> on_close_;
@@ -65,7 +80,7 @@
      autoCloseOnCommit:(BOOL)autoClose
         startDictation:(BOOL)startDictation;
 - (void)hidePanel;
-- (void)flushCurrentText:(BOOL)sendNewlineIfEmpty;
+- (void)commitTextWithEnter:(BOOL)pressEnter closeAfter:(BOOL)closeAfter;
 @end
 
 @implementation YunDeskVoicePanelController
@@ -82,30 +97,102 @@
 - (void)ensurePanel {
   if (panel_) return;
 
-  NSRect frame = NSMakeRect(0, 0, 480, 68);
-  panel_ = [[NSWindow alloc]
+  const CGFloat width = 588.0;
+  const CGFloat height = 52.0;
+  NSRect frame = NSMakeRect(0, 0, width, height);
+  panel_ = [[YunDeskVoicePanel alloc]
       initWithContentRect:frame
-                styleMask:(NSWindowStyleMaskTitled | NSWindowStyleMaskClosable)
+                styleMask:NSWindowStyleMaskBorderless
                   backing:NSBackingStoreBuffered
                     defer:NO];
-  [panel_ setTitle:@"YunDesk 语音输入（按 Option 说话，自动实时发送到远程）"];
+  [panel_ setOpaque:NO];
+  [panel_ setBackgroundColor:[NSColor clearColor]];
+  [panel_ setHasShadow:YES];
   [panel_ setLevel:NSFloatingWindowLevel];
   [panel_ setHidesOnDeactivate:NO];
   [panel_ setReleasedWhenClosed:NO];
+  [panel_ setMovableByWindowBackground:YES];
   [panel_ setCollectionBehavior:NSWindowCollectionBehaviorMoveToActiveSpace |
                                 NSWindowCollectionBehaviorFullScreenAuxiliary];
   [panel_ setDelegate:self];
 
-  NSView* content = [panel_ contentView];
-  input_field_ = [[YunDeskVoiceTextField alloc] initWithFrame:NSMakeRect(14, 16, 452, 34)];
-  [input_field_ setPlaceholderString:@"按 Option 唤醒豆包语音说话，识别完成自动上屏到远程..."];
-  [input_field_ setFont:[NSFont systemFontOfSize:15.0 weight:NSFontWeightRegular]];
+  NSVisualEffectView* glass = [[NSVisualEffectView alloc] initWithFrame:frame];
+  [glass setMaterial:NSVisualEffectMaterialPopover];
+  [glass setBlendingMode:NSVisualEffectBlendingModeBehindWindow];
+  [glass setState:NSVisualEffectStateActive];
+  [glass setWantsLayer:YES];
+  glass.layer.cornerRadius = 14.0;
+  glass.layer.masksToBounds = YES;
+  glass.layer.borderWidth = 1.0;
+  glass.layer.borderColor = [[NSColor colorWithWhite:0.5 alpha:0.25] CGColor];
+  [panel_ setContentView:glass];
+
+  input_field_ = [[YunDeskVoiceTextField alloc] initWithFrame:NSMakeRect(14, 11, 378, 30)];
+  [input_field_ setPlaceholderString:@"语音 / 本地中文输入（Enter 发送并回车，⌘Enter 仅发送，Esc 关闭）"];
+  [input_field_ setFont:[NSFont systemFontOfSize:14.0 weight:NSFontWeightRegular]];
   [input_field_ setBezeled:YES];
   [input_field_ setBezelStyle:NSTextFieldRoundedBezel];
-  [input_field_ setFocusRingType:NSFocusRingTypeDefault];
+  [input_field_ setFocusRingType:NSFocusRingTypeNone];
   [input_field_ setDelegate:self];
-  [input_field_ setAutoresizingMask:NSViewWidthSizable | NSViewMinYMargin];
-  [content addSubview:input_field_];
+  __weak YunDeskVoicePanelController* weakSelf = self;
+  input_field_.onCmdEnter = ^{
+    YunDeskVoicePanelController* strongSelf = weakSelf;
+    if (strongSelf) [strongSelf commitTextWithEnter:NO closeAfter:YES];
+  };
+  [glass addSubview:input_field_];
+
+  NSButton* sendBtn = [NSButton buttonWithTitle:@"发送"
+                                         target:self
+                                         action:@selector(onSendClicked:)];
+  [sendBtn setFrame:NSMakeRect(400, 10, 56, 32)];
+  [sendBtn setBezelStyle:NSBezelStyleRounded];
+  [sendBtn setFont:[NSFont systemFontOfSize:13.0 weight:NSFontWeightMedium]];
+  [glass addSubview:sendBtn];
+
+  NSButton* sendEnterBtn = [NSButton buttonWithTitle:@"发送 ↵"
+                                              target:self
+                                              action:@selector(onSendEnterClicked:)];
+  [sendEnterBtn setFrame:NSMakeRect(460, 10, 76, 32)];
+  [sendEnterBtn setBezelStyle:NSBezelStyleRounded];
+  [sendEnterBtn setFont:[NSFont systemFontOfSize:13.0 weight:NSFontWeightSemibold]];
+  if (@available(macOS 11.0, *)) {
+    [sendEnterBtn setHasDestructiveAction:NO];
+  }
+  [sendEnterBtn setKeyEquivalent:@"\r"];
+  [glass addSubview:sendEnterBtn];
+
+  NSButton* closeBtn = [NSButton buttonWithTitle:@"✕"
+                                          target:self
+                                          action:@selector(onCloseClicked:)];
+  [closeBtn setFrame:NSMakeRect(542, 10, 34, 32)];
+  [closeBtn setBezelStyle:NSBezelStyleRounded];
+  [closeBtn setBordered:NO];
+  [closeBtn setFont:[NSFont systemFontOfSize:13.0 weight:NSFontWeightMedium]];
+  [glass addSubview:closeBtn];
+}
+
+- (void)onSendClicked:(id)sender {
+  (void)sender;
+  debounce_gen_++;
+  [self commitTextWithEnter:NO closeAfter:YES];
+}
+
+- (void)onSendEnterClicked:(id)sender {
+  (void)sender;
+  debounce_gen_++;
+  [self commitTextWithEnter:YES closeAfter:YES];
+}
+
+- (void)onCloseClicked:(id)sender {
+  (void)sender;
+  [self closeAndNotify];
+}
+
+- (void)closeAndNotify {
+  debounce_gen_++;
+  auto close_cb = std::move(on_close_);
+  [self hidePanel];
+  if (close_cb) close_cb();
 }
 
 - (void)positionPanel {
@@ -114,7 +201,7 @@
   NSRect visible = [screen visibleFrame];
   NSRect frame = [panel_ frame];
   CGFloat x = visible.origin.x + (visible.size.width - frame.size.width) * 0.5;
-  CGFloat y = visible.origin.y + 72.0;
+  CGFloat y = visible.origin.y + 64.0;
   [panel_ setFrameOrigin:NSMakePoint(x, y)];
 }
 
@@ -153,45 +240,55 @@
   on_close_ = nullptr;
 }
 
-- (void)flushCurrentText:(BOOL)sendNewlineIfEmpty {
+- (void)commitTextWithEnter:(BOOL)pressEnter closeAfter:(BOOL)closeAfter {
   if (!input_field_) return;
   NSTextView* editor = (NSTextView*)[input_field_ currentEditor];
   if (editor && [editor hasMarkedText]) return;
 
   NSString* text = [input_field_ stringValue];
+  std::string payload;
   if (text && [text length] > 0) {
     const char* utf8 = [text UTF8String];
-    std::string payload = utf8 ? std::string(utf8) : std::string();
-    [input_field_ setStringValue:@""];
-    if (!payload.empty() && on_commit_) {
-      on_commit_(payload);
-      if (auto_close_on_commit_) {
-        auto close_cb = std::move(on_close_);
-        [self hidePanel];
-        if (close_cb) close_cb();
-      }
+    if (utf8) payload = std::string(utf8);
+  }
+  [input_field_ setStringValue:@""];
+
+  auto commit_cb = on_commit_;
+  if (!payload.empty() && commit_cb) {
+    commit_cb(payload);
+    if (pressEnter) {
+      dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(55 * NSEC_PER_MSEC)),
+                     dispatch_get_main_queue(), ^{
+                       commit_cb("\n");
+                     });
     }
-  } else if (sendNewlineIfEmpty && on_commit_) {
-    on_commit_("\n");
+  } else if (pressEnter && commit_cb) {
+    commit_cb("\n");
+  }
+
+  if (closeAfter) {
+    [self closeAndNotify];
   }
 }
 
 - (void)controlTextDidChange:(NSNotification*)obj {
   (void)obj;
-  if (!input_field_) return;
+  if (!input_field_ || !auto_close_on_commit_) return;
   NSTextView* editor = (NSTextView*)[input_field_ currentEditor];
   if (editor && [editor hasMarkedText]) return;
 
   NSString* text = [input_field_ stringValue];
   if (!text || [text length] == 0) return;
 
+  // Quick-voice mode (triggered by Option): wait 750ms after voice paste
+  // finishes so full sentences are never chopped mid-utterance.
   const uint64_t expected_gen = ++debounce_gen_;
   __weak YunDeskVoicePanelController* weakSelf = self;
-  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(180 * NSEC_PER_MSEC)),
+  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(750 * NSEC_PER_MSEC)),
                  dispatch_get_main_queue(), ^{
                    YunDeskVoicePanelController* strongSelf = weakSelf;
                    if (!strongSelf || strongSelf->debounce_gen_ != expected_gen) return;
-                   [strongSelf flushCurrentText:NO];
+                   [strongSelf commitTextWithEnter:NO closeAfter:YES];
                  });
 }
 
@@ -202,11 +299,11 @@
   if (commandSelector == @selector(insertNewline:)) {
     if ([textView hasMarkedText]) return NO;
     debounce_gen_++;
-    [self flushCurrentText:YES];
+    [self commitTextWithEnter:YES closeAfter:YES];
     return YES;
   }
   if (commandSelector == @selector(cancelOperation:)) {
-    [panel_ performClose:nil];
+    [self closeAndNotify];
     return YES;
   }
   return NO;

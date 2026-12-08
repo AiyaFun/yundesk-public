@@ -1519,6 +1519,7 @@ export component StreamWindow inherits Window {
             clip: true;
 
             frame-image := Image {
+                x: 0px;
                 y: root.fullscreen-transitioning ? root.fullscreen-video-inset(root.width, root.height) : 0px;
                 width: root.picture-width;
                 height: parent.height - self.y;
@@ -1531,7 +1532,10 @@ export component StreamWindow inherits Window {
                 // A connection state and the frame-waiting state may change in
                 // the same UI tick. Render them through one text item so two
                 // independent labels can never occupy the center together.
+                x: 0px;
+                y: 0px;
                 width: root.picture-width;
+                height: parent.height;
                 visible: !root.has-frame && (root.receiving-text != "" || root.status-text != "");
                 text: root.receiving-text != "" ? root.receiving-text : root.status-text;
                 color: root.receiving-text != "" ? #ffffffea : white;
@@ -1541,7 +1545,10 @@ export component StreamWindow inherits Window {
             }
 
             input-focus := FocusScope {
+                x: 0px;
+                y: 0px;
                 width: root.picture-width;
+                height: parent.height;
                 focus-on-click: true;
                 focus-gained => { root.keyboard-focus-changed(!root.control-menu-open && !root.modal-visible); }
                 focus-lost => { root.keyboard-focus-changed(false); }
@@ -2937,8 +2944,8 @@ export component StreamWindow inherits Window {
 
             StreamControlSurface {
                 visible: root.voice-bar-open && !root.native-voice-panel;
-                width: min(560px, video.width - 24px);
-                height: 46px;
+                width: min(600px, video.width - 24px);
+                height: 48px;
                 x: (video.width - self.width) / 2;
                 y: video.height - self.height - 16px;
                 z: 25;
@@ -2947,21 +2954,24 @@ export component StreamWindow inherits Window {
                     padding-right: 10px;
                     padding-top: 8px;
                     padding-bottom: 8px;
-                    spacing: 8px;
+                    spacing: 6px;
                     voice-input-field := RoundedLineEdit {
                         horizontal-stretch: 1;
                         text <=> root.voice-input-text;
-                        placeholder-text: "按两下 Fn 听写或用语音输入法说话，回车发送到远程...";
+                        placeholder-text: "本地语音 / 中文输入（Enter 发送并回车，Esc 关闭）...";
                         accepted => {
                             if (root.voice-input-text != "") {
-                                root.send-remote-text(root.voice-input-text);
+                                root.send-remote-text(root.voice-input-text + "\n");
                                 root.voice-input-text = "";
+                            } else {
+                                root.send-remote-text("\n");
                             }
-                            voice-input-field.focus();
+                            root.voice-bar-open = false;
+                            input-focus.focus();
                         }
                     }
-                    PrimaryButton {
-                        width: 58px;
+                    SecondaryButton {
+                        width: 52px;
                         height: 30px;
                         text: "发送";
                         enabled: root.voice-input-text != "";
@@ -2970,13 +2980,29 @@ export component StreamWindow inherits Window {
                                 root.send-remote-text(root.voice-input-text);
                                 root.voice-input-text = "";
                             }
-                            voice-input-field.focus();
+                            root.voice-bar-open = false;
+                            input-focus.focus();
+                        }
+                    }
+                    PrimaryButton {
+                        width: 68px;
+                        height: 30px;
+                        text: "发送 ↵";
+                        clicked => {
+                            if (root.voice-input-text != "") {
+                                root.send-remote-text(root.voice-input-text + "\n");
+                                root.voice-input-text = "";
+                            } else {
+                                root.send-remote-text("\n");
+                            }
+                            root.voice-bar-open = false;
+                            input-focus.focus();
                         }
                     }
                     SecondaryButton {
-                        width: 54px;
+                        width: 34px;
                         height: 30px;
-                        text: "关闭";
+                        text: "✕";
                         clicked => {
                             root.voice-bar-open = false;
                             input-focus.focus();

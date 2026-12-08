@@ -3039,11 +3039,12 @@ void GuiApplication::BindStreamCallbacks(StreamView& view) {
           slint::invoke_from_event_loop([weak_win]() {
             if (auto win = weak_win.lock()) {
               (*win)->set_voice_bar_open(false);
+              MacActivateWindow((*win)->window().appkit_view());
             }
           });
         },
         /*auto_close_on_commit=*/false,
-        /*start_dictation=*/true);
+        /*start_dictation=*/false);
   });
 #endif
   stream->on_switch_to_device([this](slint::SharedString id) {
@@ -3068,12 +3069,28 @@ void GuiApplication::BindStreamCallbacks(StreamView& view) {
         props->connection_status_ != MiniRtcConnectionStatus::MiniRtcConnectionConnected) {
       return;
     }
+    const bool trailing_enter = utf8.size() > 1 && utf8.back() == '\n';
+    const std::string body = trailing_enter ? utf8.substr(0, utf8.size() - 1) : utf8;
     RemoteAction action{};
     action.type = ControlType::text_input;
-    action.text = utf8;
+    action.text = body;
     const std::string payload = action.to_json();
     MiniRtcSendReliableDataFrame(props->peer_, payload.data(), payload.size(),
                                  props->keyboard_label_.c_str());
+    if (trailing_enter) {
+      std::weak_ptr<RemoteSession> weak_props = props;
+      slint::Timer::single_shot(std::chrono::milliseconds(55), [weak_props] {
+        auto p = weak_props.lock();
+        if (!p || !p->peer_ || p->closing_ || p->view_only_ ||
+            p->connection_status_ != MiniRtcConnectionStatus::MiniRtcConnectionConnected) return;
+        RemoteAction enter{};
+        enter.type = ControlType::text_input;
+        enter.text = "\n";
+        const std::string enter_payload = enter.to_json();
+        MiniRtcSendReliableDataFrame(p->peer_, enter_payload.data(), enter_payload.size(),
+                                     p->keyboard_label_.c_str());
+      });
+    }
   });
   stream->set_mouse_sensitivity_percent(config_center_->GetMouseSensitivityPercent());
   stream->set_wheel_sensitivity_percent(
@@ -5422,6 +5439,7 @@ void GuiApplication::OpenSplitDisplay(StreamView& view, int index) {
   view.window->set_split_has_frame(false);
   view.window->set_split_status(UiText(localization::receiving_screen[localization_language_index_]));
   view.window->set_split_display(index);
+  view.presenter.Invalidate();
   SyncDisplayWindows(view);
 }
 
@@ -5434,6 +5452,7 @@ void GuiApplication::CloseSplitDisplay(StreamView& view) {
   view.window->set_split_display(-1);
   view.window->set_split_has_frame(false);
   view.window->set_split_frame(slint::Image());
+  view.presenter.Invalidate();
   SyncDisplayWindows(view);
 }
 
