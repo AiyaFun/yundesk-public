@@ -317,6 +317,7 @@ int ConfigCenter::Load(LoadMode mode) {
       ini_->GetBoolValue(section_, "swap_macos_ctrl_cmd", false));
   const long vs = ini_->GetLongValue(section_, "voice_shortcut_index", 0);
   voice_shortcut_index_.store(vs >= 0 && vs <= 4 ? static_cast<int>(vs) : 0);
+  voice_shortcut_spec_ = ini_->GetValue(section_, "voice_shortcut_spec", "");
   auto read_sensitivity = [&](const char* key) {
     const long percent = ini_->GetLongValue(section_, key, 100);
     return IsValidInputSensitivity(percent) ? static_cast<int>(percent) : 100;
@@ -469,6 +470,7 @@ int ConfigCenter::Save() {
                     swap_macos_ctrl_cmd_.load());
   ini_->SetLongValue(section_, "voice_shortcut_index",
                     voice_shortcut_index_.load());
+  ini_->SetValue(section_, "voice_shortcut_spec", voice_shortcut_spec_.c_str());
   ini_->SetLongValue(section_, "mouse_sensitivity_percent", GetMouseSensitivityPercent());
   ini_->SetBoolValue(section_, "portable_service_prompt_suppressed",
                     portable_service_prompt_suppressed_);
@@ -1020,6 +1022,19 @@ int ConfigCenter::SetVoiceShortcutIndex(int index) {
     return -1;
   }
   voice_shortcut_index_.store(index);
+  return 0;
+}
+
+std::string ConfigCenter::GetVoiceShortcutSpec() const {
+  return voice_shortcut_spec_;
+}
+
+int ConfigCenter::SetVoiceShortcutSpec(const std::string& spec) {
+  if (voice_shortcut_spec_ == spec) return 0;
+  if (StoreValues({{"voice_shortcut_spec", spec}}) != 0) {
+    return -1;
+  }
+  voice_shortcut_spec_ = spec;
   return 0;
 }
 

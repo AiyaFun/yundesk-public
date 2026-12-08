@@ -977,6 +977,13 @@ export component MainWindow inherits Window {
     in-out property <bool> immersive-fullscreen: true;
     in property <bool> swap-macos-ctrl-cmd-available: false;
     in-out property <bool> swap-macos-ctrl-cmd: false;
+    in-out property <int> voice-shortcut-index: 0;
+    in-out property <string> voice-shortcut-label: "Option（单按）";
+    in-out property <bool> voice-shortcut-recording: false;
+    callback save-voice-shortcut(int);
+    callback start-record-voice-shortcut();
+    callback record-voice-shortcut(int, string);
+    callback reset-voice-shortcut();
     private property <bool> saved-swap-macos-ctrl-cmd: false;
     out property <bool> swap-macos-ctrl-cmd-edited: root.swap-macos-ctrl-cmd != root.saved-swap-macos-ctrl-cmd;
     public function sync-swap-macos-ctrl-cmd(saved: bool) {
@@ -3564,6 +3571,62 @@ export component MainWindow inherits Window {
                             if root.show-advanced-settings && root.auto-virtual-display-available: SettingsToggleRow {
                                 label: UiStrings.auto-virtual-display; divider: false;
                                 checked <=> root.auto-virtual-display;
+                            }
+                        }
+                        SettingsGroup {
+                            title: "语音与文本直传（点击录制任意不冲突快捷键）";
+                            rows: 1;
+                            SettingsRow {
+                                label: "唤出快捷键"; divider: false;
+                                voice-recorder-scope := FocusScope {
+                                    x: parent.width - 266px; y: 4px; width: 186px; height: 28px;
+                                    key-pressed(event) => {
+                                        if (!root.voice-shortcut-recording) { return reject; }
+                                        if (event.text == Key.Escape) {
+                                            root.voice-shortcut-recording = false;
+                                            return accept;
+                                        }
+                                        let mods = (event.modifiers.meta ? 1 : 0)
+                                            + (event.modifiers.control ? 2 : 0)
+                                            + (event.modifiers.alt ? 4 : 0)
+                                            + (event.modifiers.shift ? 8 : 0);
+                                        if (event.text != "") {
+                                            root.voice-shortcut-recording = false;
+                                            root.record-voice-shortcut(mods, event.text);
+                                        }
+                                        accept
+                                    }
+                                    Rectangle {
+                                        width: parent.width; height: parent.height;
+                                        border-radius: 6px;
+                                        border-width: 1px;
+                                        border-color: root.voice-shortcut-recording ? #1a73e8 : #d0d5dd;
+                                        background: root.voice-shortcut-recording ? #e8f0fe : white;
+                                        Text {
+                                            text: root.voice-shortcut-recording ? "请按下快捷键 (Esc 取消)" : root.voice-shortcut-label;
+                                            color: root.voice-shortcut-recording ? #1a73e8 : #1f2937;
+                                            font-size: 12px;
+                                            horizontal-alignment: center;
+                                            vertical-alignment: center;
+                                        }
+                                        TouchArea {
+                                            mouse-cursor: pointer;
+                                            clicked => {
+                                                root.voice-shortcut-recording = true;
+                                                voice-recorder-scope.focus();
+                                                root.start-record-voice-shortcut();
+                                            }
+                                        }
+                                    }
+                                }
+                                SettingsButton {
+                                    x: parent.width - 74px; y: 4px; width: 64px; height: 28px;
+                                    text: "恢复默认";
+                                    clicked => {
+                                        root.voice-shortcut-recording = false;
+                                        root.reset-voice-shortcut();
+                                    }
+                                }
                             }
                         }
                         if root.show-advanced-settings && root.swap-macos-ctrl-cmd-available: SettingsGroup {

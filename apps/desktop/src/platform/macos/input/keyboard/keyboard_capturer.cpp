@@ -272,9 +272,102 @@ void PlatformKeyboardCapturer::ForwardModifierChange(CGKeyCode key_code,
 }
 
 static std::atomic<int> g_voice_shortcut_index{0};
+static std::atomic<int> g_custom_voice_keycode{-1};
+static std::atomic<uint64_t> g_custom_voice_mods{0};
+
+static int MacKeyCodeFromSpecKey(const std::string& raw) {
+  if (raw.empty()) return -1;
+  if (raw == "Space" || raw == " ") return kVK_Space;
+  if (raw == "Tab" || raw == "\t") return kVK_Tab;
+  if (raw == "F1") return kVK_F1;
+  if (raw == "F2") return kVK_F2;
+  if (raw == "F3") return kVK_F3;
+  if (raw == "F4") return kVK_F4;
+  if (raw == "F5") return kVK_F5;
+  if (raw == "F6") return kVK_F6;
+  if (raw == "F7") return kVK_F7;
+  if (raw == "F8") return kVK_F8;
+  if (raw == "F9") return kVK_F9;
+  if (raw == "F10") return kVK_F10;
+  if (raw == "F11") return kVK_F11;
+  if (raw == "F12") return kVK_F12;
+  if (raw.size() == 1) {
+    char c = static_cast<char>(std::tolower(static_cast<unsigned char>(raw[0])));
+    switch (c) {
+      case 'a': return kVK_ANSI_A; case 'b': return kVK_ANSI_B; case 'c': return kVK_ANSI_C;
+      case 'd': return kVK_ANSI_D; case 'e': return kVK_ANSI_E; case 'f': return kVK_ANSI_F;
+      case 'g': return kVK_ANSI_G; case 'h': return kVK_ANSI_H; case 'i': return kVK_ANSI_I;
+      case 'j': return kVK_ANSI_J; case 'k': return kVK_ANSI_K; case 'l': return kVK_ANSI_L;
+      case 'm': return kVK_ANSI_M; case 'n': return kVK_ANSI_N; case 'o': return kVK_ANSI_O;
+      case 'p': return kVK_ANSI_P; case 'q': return kVK_ANSI_Q; case 'r': return kVK_ANSI_R;
+      case 's': return kVK_ANSI_S; case 't': return kVK_ANSI_T; case 'u': return kVK_ANSI_U;
+      case 'v': return kVK_ANSI_V; case 'w': return kVK_ANSI_W; case 'x': return kVK_ANSI_X;
+      case 'y': return kVK_ANSI_Y; case 'z': return kVK_ANSI_Z;
+      case '0': return kVK_ANSI_0; case '1': return kVK_ANSI_1; case '2': return kVK_ANSI_2;
+      case '3': return kVK_ANSI_3; case '4': return kVK_ANSI_4; case '5': return kVK_ANSI_5;
+      case '6': return kVK_ANSI_6; case '7': return kVK_ANSI_7; case '8': return kVK_ANSI_8;
+      case '9': return kVK_ANSI_9;
+      case '`': case '~': return kVK_ANSI_Grave;
+      case '-': case '_': return kVK_ANSI_Minus;
+      case '=': case '+': return kVK_ANSI_Equal;
+      case '[': case '{': return kVK_ANSI_LeftBracket;
+      case ']': case '}': return kVK_ANSI_RightBracket;
+      case '\\': case '|': return kVK_ANSI_Backslash;
+      case ';': case ':': return kVK_ANSI_Semicolon;
+      case '\'': case '"': return kVK_ANSI_Quote;
+      case ',': case '<': return kVK_ANSI_Comma;
+      case '.': case '>': return kVK_ANSI_Period;
+      case '/': case '?': return kVK_ANSI_Slash;
+      default: break;
+    }
+  }
+  return -1;
+}
 
 void SetMacVoiceShortcutIndex(int index) {
   g_voice_shortcut_index.store(index >= 0 && index <= 4 ? index : 0, std::memory_order_relaxed);
+}
+
+void SetMacVoiceShortcutSpec(const std::string& spec) {
+  if (spec.empty()) {
+    g_custom_voice_keycode.store(-1, std::memory_order_relaxed);
+    g_custom_voice_mods.store(0, std::memory_order_relaxed);
+    return;
+  }
+  int mod_bits = 0;
+  int kc = -1;
+  if (spec.rfind("kc:", 0) == 0) {
+    // Format: kc:<hardware_keycode>:<mod_bits>:<label>
+    const auto p1 = spec.find(':', 3);
+    if (p1 == std::string::npos) {
+      g_custom_voice_keycode.store(-1, std::memory_order_relaxed);
+      return;
+    }
+    const auto p2 = spec.find(':', p1 + 1);
+    kc = std::atoi(spec.substr(3, p1 - 3).c_str());
+    mod_bits = std::atoi(spec.substr(p1 + 1, p2 == std::string::npos ? std::string::npos : p2 - p1 - 1).c_str());
+  } else {
+    const auto p1 = spec.find(':');
+    if (p1 == std::string::npos) {
+      g_custom_voice_keycode.store(-1, std::memory_order_relaxed);
+      return;
+    }
+    const auto p2 = spec.find(':', p1 + 1);
+    mod_bits = std::atoi(spec.substr(0, p1).c_str());
+    const std::string key = spec.substr(p1 + 1, p2 == std::string::npos ? std::string::npos : p2 - p1 - 1);
+    kc = MacKeyCodeFromSpecKey(key);
+  }
+  if (kc < 0) {
+    g_custom_voice_keycode.store(-1, std::memory_order_relaxed);
+    return;
+  }
+  CGEventFlags mask = 0;
+  if (mod_bits & 1) mask |= kCGEventFlagMaskCommand;
+  if (mod_bits & 2) mask |= kCGEventFlagMaskControl;
+  if (mod_bits & 4) mask |= kCGEventFlagMaskAlternate;
+  if (mod_bits & 8) mask |= kCGEventFlagMaskShift;
+  g_custom_voice_mods.store(static_cast<uint64_t>(mask), std::memory_order_relaxed);
+  g_custom_voice_keycode.store(kc, std::memory_order_relaxed);
 }
 
 static bool TryConsumeDisplayShortcut(CGKeyCode key_code, CGEventFlags flags,
@@ -283,8 +376,19 @@ static bool TryConsumeDisplayShortcut(CGKeyCode key_code, CGEventFlags flags,
   constexpr CGEventFlags kModMask =
       kCGEventFlagMaskControl | kCGEventFlagMaskAlternate |
       kCGEventFlagMaskCommand | kCGEventFlagMaskShift;
-  const int vs = g_voice_shortcut_index.load(std::memory_order_relaxed);
   const CGEventFlags mods = flags & kModMask;
+  const int custom_kc = g_custom_voice_keycode.load(std::memory_order_relaxed);
+  if (custom_kc >= 0) {
+    const CGEventFlags custom_mods = static_cast<CGEventFlags>(
+        g_custom_voice_mods.load(std::memory_order_relaxed));
+    if (static_cast<int>(key_code) == custom_kc && mods == custom_mods) {
+      if (is_key_down) {
+        capturer->RequestDisplayShortcut(-11, g_user_ptr);
+      }
+      return true;
+    }
+  }
+  const int vs = g_voice_shortcut_index.load(std::memory_order_relaxed);
   const bool match_voice_combo =
       (vs == 1 && key_code == kVK_Space && mods == (kCGEventFlagMaskCommand | kCGEventFlagMaskShift)) ||
       (vs == 2 && key_code == kVK_Space && mods == kCGEventFlagMaskControl) ||

@@ -392,4 +392,82 @@ void HideMacVoiceInputPanel() {
   }
 }
 
+namespace {
+id g_shortcut_monitor = nil;
+
+std::string MacKeyCodeDisplayName(unsigned short kc, NSString* charsIgnoringMods) {
+  switch (kc) {
+    case 49: return "Space";
+    case 48: return "Tab";
+    case 36: return "Return";
+    case 51: return "Delete";
+    case 122: return "F1";  case 120: return "F2";  case 99: return "F3";
+    case 118: return "F4";  case 96: return "F5";   case 97: return "F6";
+    case 98: return "F7";   case 100: return "F8";  case 101: return "F9";
+    case 109: return "F10"; case 103: return "F11"; case 111: return "F12";
+    case 50: return "`";    case 27: return "-";    case 24: return "=";
+    case 33: return "[";    case 30: return "]";    case 42: return "\\";
+    case 41: return ";";    case 39: return "'";    case 43: return ",";
+    case 47: return ".";    case 44: return "/";
+    default: break;
+  }
+  if (charsIgnoringMods && [charsIgnoringMods length] > 0) {
+    NSString* upper = [[charsIgnoringMods substringToIndex:1] uppercaseString];
+    const char* utf8 = [upper UTF8String];
+    if (utf8 && utf8[0] >= 33 && utf8[0] <= 126) return std::string(utf8);
+  }
+  return "Key" + std::to_string(kc);
+}
+}  // namespace
+
+void StopMacVoiceShortcutCapture() {
+  auto stop = ^{
+    if (g_shortcut_monitor) {
+      [NSEvent removeMonitor:g_shortcut_monitor];
+      g_shortcut_monitor = nil;
+    }
+  };
+  if ([NSThread isMainThread]) stop();
+  else dispatch_async(dispatch_get_main_queue(), stop);
+}
+
+void StartMacVoiceShortcutCapture(
+    std::function<void(int keycode, int mod_bits, const std::string& label)> on_captured,
+    std::function<void()> on_cancelled) {
+  auto captured_cb = std::move(on_captured);
+  auto cancel_cb = std::move(on_cancelled);
+  auto start = ^{
+    if (g_shortcut_monitor) {
+      [NSEvent removeMonitor:g_shortcut_monitor];
+      g_shortcut_monitor = nil;
+    }
+    g_shortcut_monitor = [NSEvent
+        addLocalMonitorForEventsMatchingMask:NSEventMaskKeyDown
+                                     handler:^NSEvent*(NSEvent* event) {
+      const unsigned short kc = [event keyCode];
+      if (g_shortcut_monitor) {
+        [NSEvent removeMonitor:g_shortcut_monitor];
+        g_shortcut_monitor = nil;
+      }
+      if (kc == 53) {  // Escape cancels recording
+        if (cancel_cb) cancel_cb();
+        return nil;
+      }
+      const NSEventModifierFlags mf =
+          [event modifierFlags] & NSEventModifierFlagDeviceIndependentFlagsMask;
+      int mod_bits = 0;
+      std::string label;
+      if (mf & NSEventModifierFlagControl) { mod_bits |= 2; label += "⌃ + "; }
+      if (mf & NSEventModifierFlagOption)  { mod_bits |= 4; label += "⌥ + "; }
+      if (mf & NSEventModifierFlagShift)   { mod_bits |= 8; label += "⇧ + "; }
+      if (mf & NSEventModifierFlagCommand) { mod_bits |= 1; label += "⌘ + "; }
+      label += MacKeyCodeDisplayName(kc, [event charactersIgnoringModifiers]);
+      if (captured_cb) captured_cb(static_cast<int>(kc), mod_bits, label);
+      return nil;
+    }];
+  };
+  if ([NSThread isMainThread]) start();
+  else dispatch_async(dispatch_get_main_queue(), start);
+}
+
 }  // namespace crossdesk

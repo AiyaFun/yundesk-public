@@ -2,7 +2,10 @@
 #include "application/login_launch_policy.h"
 #ifdef __APPLE__
 #include "runtime/mac_voice_input_panel.h"
-namespace crossdesk { void SetMacVoiceShortcutIndex(int index); }
+namespace crossdesk {
+void SetMacVoiceShortcutIndex(int index);
+void SetMacVoiceShortcutSpec(const std::string& spec);
+}
 #endif
 
 #include <SDL3/SDL.h>
@@ -1889,6 +1892,78 @@ void GuiApplication::InitializeUi() {
   }
 #endif
   const auto last_presented = config_center_->GetLastPresentedRelease();
+  auto sync_voice_shortcut_ui = [this]() {
+    const std::string spec = config_center_->GetVoiceShortcutSpec();
+    std::string label = "Option（单按）";
+    if (!spec.empty()) {
+      const auto p = spec.rfind(':');
+      if (p != std::string::npos && p + 1 < spec.size()) {
+        label = spec.substr(p + 1);
+      }
+    }
+    ui_->main->set_voice_shortcut_label(UiText(label));
+#ifdef __APPLE__
+    SetMacVoiceShortcutIndex(config_center_->GetVoiceShortcutIndex());
+    SetMacVoiceShortcutSpec(spec);
+#endif
+  };
+  ui_->main->set_voice_shortcut_index(config_center_->GetVoiceShortcutIndex());
+  sync_voice_shortcut_ui();
+  ui_->main->on_start_record_voice_shortcut([this, sync_voice_shortcut_ui]() {
+#ifdef __APPLE__
+    StartMacVoiceShortcutCapture(
+        [this, sync_voice_shortcut_ui](int kc, int mod_bits, const std::string& label) {
+          const std::string spec = "kc:" + std::to_string(kc) + ":" + std::to_string(mod_bits) + ":" + label;
+          slint::invoke_from_event_loop([this, spec, sync_voice_shortcut_ui]() {
+            config_center_->SetVoiceShortcutSpec(spec);
+            ui_->main->set_voice_shortcut_recording(false);
+            sync_voice_shortcut_ui();
+          });
+        },
+        [this]() {
+          slint::invoke_from_event_loop([this]() {
+            ui_->main->set_voice_shortcut_recording(false);
+          });
+        });
+#endif
+  });
+  ui_->main->on_save_voice_shortcut([this, sync_voice_shortcut_ui](int index) {
+    config_center_->SetVoiceShortcutIndex(index);
+    config_center_->SetVoiceShortcutSpec("");
+    sync_voice_shortcut_ui();
+    for (auto& [_, other] : ui_->streams) {
+      other.window->set_voice_shortcut_index(index);
+    }
+  });
+  ui_->main->on_record_voice_shortcut([this, sync_voice_shortcut_ui](int mods, slint::SharedString text) {
+    const std::string raw(text);
+    std::string key;
+    if (raw == " ") key = "Space";
+    else if (raw == "\t") key = "Tab";
+    else if (raw.size() == 3 && static_cast<unsigned char>(raw[0]) == 0xEF &&
+             static_cast<unsigned char>(raw[1]) == 0x9C) {
+      const int fn = static_cast<unsigned char>(raw[2]) - 0x84 + 1;
+      if (fn >= 1 && fn <= 12) key = "F" + std::to_string(fn);
+    } else if (raw.size() == 1 && static_cast<unsigned char>(raw[0]) >= 33 &&
+               static_cast<unsigned char>(raw[0]) <= 126) {
+      key = std::string(1, static_cast<char>(std::toupper(static_cast<unsigned char>(raw[0]))));
+    }
+    if (key.empty()) return;
+    std::string label;
+    if (mods & 2) label += "⌃ + ";
+    if (mods & 4) label += "⌥ + ";
+    if (mods & 8) label += "⇧ + ";
+    if (mods & 1) label += "⌘ + ";
+    label += key;
+    const std::string spec = std::to_string(mods) + ":" + key + ":" + label;
+    config_center_->SetVoiceShortcutSpec(spec);
+    sync_voice_shortcut_ui();
+  });
+  ui_->main->on_reset_voice_shortcut([this, sync_voice_shortcut_ui]() {
+    config_center_->SetVoiceShortcutSpec("");
+    config_center_->SetVoiceShortcutIndex(0);
+    sync_voice_shortcut_ui();
+  });
   ui_->main->set_release_welcome_pending(
       last_presented.empty() || IsNewerVersion(last_presented, CROSSDESK_VERSION));
 #if defined(__APPLE__)
@@ -3964,7 +4039,79 @@ void GuiApplication::Tick() {
       ui_->main->get_can_show_release_welcome() &&
       !ui_->file_dialog_open && !HasActiveSession()) {
     ui_->main->set_release_welcome_open(true);
-    ui_->main->set_release_welcome_pending(false);
+    auto sync_voice_shortcut_ui = [this]() {
+    const std::string spec = config_center_->GetVoiceShortcutSpec();
+    std::string label = "Option（单按）";
+    if (!spec.empty()) {
+      const auto p = spec.rfind(':');
+      if (p != std::string::npos && p + 1 < spec.size()) {
+        label = spec.substr(p + 1);
+      }
+    }
+    ui_->main->set_voice_shortcut_label(UiText(label));
+#ifdef __APPLE__
+    SetMacVoiceShortcutIndex(config_center_->GetVoiceShortcutIndex());
+    SetMacVoiceShortcutSpec(spec);
+#endif
+  };
+  ui_->main->set_voice_shortcut_index(config_center_->GetVoiceShortcutIndex());
+  sync_voice_shortcut_ui();
+  ui_->main->on_start_record_voice_shortcut([this, sync_voice_shortcut_ui]() {
+#ifdef __APPLE__
+    StartMacVoiceShortcutCapture(
+        [this, sync_voice_shortcut_ui](int kc, int mod_bits, const std::string& label) {
+          const std::string spec = "kc:" + std::to_string(kc) + ":" + std::to_string(mod_bits) + ":" + label;
+          slint::invoke_from_event_loop([this, spec, sync_voice_shortcut_ui]() {
+            config_center_->SetVoiceShortcutSpec(spec);
+            ui_->main->set_voice_shortcut_recording(false);
+            sync_voice_shortcut_ui();
+          });
+        },
+        [this]() {
+          slint::invoke_from_event_loop([this]() {
+            ui_->main->set_voice_shortcut_recording(false);
+          });
+        });
+#endif
+  });
+  ui_->main->on_save_voice_shortcut([this, sync_voice_shortcut_ui](int index) {
+    config_center_->SetVoiceShortcutIndex(index);
+    config_center_->SetVoiceShortcutSpec("");
+    sync_voice_shortcut_ui();
+    for (auto& [_, other] : ui_->streams) {
+      other.window->set_voice_shortcut_index(index);
+    }
+  });
+  ui_->main->on_record_voice_shortcut([this, sync_voice_shortcut_ui](int mods, slint::SharedString text) {
+    const std::string raw(text);
+    std::string key;
+    if (raw == " ") key = "Space";
+    else if (raw == "\t") key = "Tab";
+    else if (raw.size() == 3 && static_cast<unsigned char>(raw[0]) == 0xEF &&
+             static_cast<unsigned char>(raw[1]) == 0x9C) {
+      const int fn = static_cast<unsigned char>(raw[2]) - 0x84 + 1;
+      if (fn >= 1 && fn <= 12) key = "F" + std::to_string(fn);
+    } else if (raw.size() == 1 && static_cast<unsigned char>(raw[0]) >= 33 &&
+               static_cast<unsigned char>(raw[0]) <= 126) {
+      key = std::string(1, static_cast<char>(std::toupper(static_cast<unsigned char>(raw[0]))));
+    }
+    if (key.empty()) return;
+    std::string label;
+    if (mods & 2) label += "⌃ + ";
+    if (mods & 4) label += "⌥ + ";
+    if (mods & 8) label += "⇧ + ";
+    if (mods & 1) label += "⌘ + ";
+    label += key;
+    const std::string spec = std::to_string(mods) + ":" + key + ":" + label;
+    config_center_->SetVoiceShortcutSpec(spec);
+    sync_voice_shortcut_ui();
+  });
+  ui_->main->on_reset_voice_shortcut([this, sync_voice_shortcut_ui]() {
+    config_center_->SetVoiceShortcutSpec("");
+    config_center_->SetVoiceShortcutIndex(0);
+    sync_voice_shortcut_ui();
+  });
+  ui_->main->set_release_welcome_pending(false);
     if (config_center_->SetLastPresentedRelease(CROSSDESK_VERSION) != 0) {
       LOG_WARN("Could not persist the displayed release version");
     }
