@@ -173,6 +173,8 @@ private:
 #endif
   void ConnectFromUi(const std::string &remote_id);
   void DisconnectSession(const std::string &remote_id);
+  void ReconnectSession(const std::string &remote_id);
+  bool TryStartGalleryControl(const std::string &remote_id, bool group = false);
   void CloseDisconnectedSessions();
   void ResetPointerMotion();
   bool PrepareSensitivityCapture(StreamView& view, VideoPoint local, bool pressed);

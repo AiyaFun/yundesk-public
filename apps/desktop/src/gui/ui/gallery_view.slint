@@ -632,7 +632,9 @@ export component GalleryView inherits Rectangle {
                 }
                 video-focus := FocusScope {
                     property <bool> active-control: root.controlling;
+                    property <string> focused-id: root.focused.id;
                     changed active-control => { if self.active-control { self.focus(); } }
+                    changed focused-id => { if self.active-control { self.focus(); } }
                     width: parent.width; height: parent.height;
                     focus-on-click: true;
                     focus-lost => { if root.controlling { root.action("release", ""); } }

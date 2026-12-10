@@ -64,7 +64,10 @@ void PeerEventHandler::OnReceiveVideoBuffer(
         timing_now);
     // Convert only visible thumbnails, off the UI thread. A session retains
     // one latest RGBA image, not an unbounded queue of frames.
-    const int preview_width = props->gallery_preview_width_.load();
+    // For wall-managed sessions, never drop the initial frame before the first
+    // SyncGallery() tick sets gallery_preview_width_.
+    int preview_width = props->gallery_preview_width_.load();
+    if (preview_width <= 0 && props->wall_managed_) preview_width = 640;
     // Multiple video streams may decode concurrently for the same session.
     // Serialize access to the shared conversion buffers. Visible previews
     // consume incoming frames at the negotiated interactive cadence.

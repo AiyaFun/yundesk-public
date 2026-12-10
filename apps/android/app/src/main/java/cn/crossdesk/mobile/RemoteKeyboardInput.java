@@ -48,11 +48,15 @@ final class RemoteKeyboardInput extends EditText {
         });
     }
     void start() {
-        if (!requestFocus() || accepting) return;
+        boolean wasAccepting = accepting;
+        boolean hadFocus = hasFocus();
+        if (!requestFocus()) return;
         accepting = true;
-        // Android can still serve the connection invalidated by pause(), even
-        // when the editor has lost and regained focus in the meantime.
-        getContext().getSystemService(InputMethodManager.class).restartInput(this);
+        if (!wasAccepting || !hadFocus) {
+            // Android can still serve the connection invalidated by pause(), even
+            // when the editor has lost and regained focus in the meantime.
+            getContext().getSystemService(InputMethodManager.class).restartInput(this);
+        }
     }
     // Keep focus while replacing the IME, but reject its late edits without
     // restarting it. A restart here can show it again after the controlled hide.
@@ -61,6 +65,7 @@ final class RemoteKeyboardInput extends EditText {
             accepting = false;
             finishEdit();
         }
+        generation++;
         resetContext();
     }
     void stop() { pause();clearFocus(); }
@@ -81,12 +86,17 @@ final class RemoteKeyboardInput extends EditText {
         resetContext();
     }
     private void resetContext() {
-        generation++;batches=0;main.removeCallbacks(synchronize);resetting=true;
+        batches=0;main.removeCallbacks(synchronize);resetting=true;
         // EditText.setText replaces the buffer and internally restarts the IME,
         // even while paused. Clear in place so only the explicit restart below
-        // can renew the input connection.
+        // can renew the input connection. Do NOT bump generation while accepting,
+        // otherwise IMEs that reuse the existing InputConnection after tapping a
+        // remote dialog will have all subsequent input silently dropped.
         enterPending=false;sent=committed="";BaseInputConnection.removeComposingSpans(getText());getText().clear();setSelection(0);resetting=false;
-        if(accepting&&hasFocus())getContext().getSystemService(InputMethodManager.class).restartInput(this);
+        if (accepting) {
+            if (!hasFocus()) requestFocus();
+            if (hasFocus()) getContext().getSystemService(InputMethodManager.class).restartInput(this);
+        }
     }
     private void schedule() { if(!resetting&&accepting){main.removeCallbacks(synchronize);main.post(synchronize);} }
     private boolean composing() { return BaseInputConnection.getComposingSpanStart(getText())>=0; }

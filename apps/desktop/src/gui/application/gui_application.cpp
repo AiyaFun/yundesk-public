@@ -10,10 +10,13 @@ void SetMacVoiceShortcutSpec(const std::string& spec);
 
 #include <SDL3/SDL.h>
 #include <display_stream_id.h>
+#include <libyuv.h>
 #include <openssl/rand.h>
 #include <remote_action.h>
 #include <slint.h>
 #include <tinyfiledialogs.h>
+
+#include "nv12_scaler.h"
 
 #include <algorithm>
 #include <cctype>
@@ -91,6 +94,7 @@ void SetMacVoiceShortcutSpec(const std::string& spec);
 #include "platform/windows/service/interactive_desktop.h"
 #include "platform/windows/service/unattended_config.h"
 #elif defined(__APPLE__)
+#include "platform/macos/gui/runtime/mac_host_power.h"
 #include "platform/macos/gui/tray/mac_tray.h"
 #include "platform/macos/gui/video_frame_scheduler.h"
 #include "platform/macos/gui/metal_video_renderer.h"
@@ -1174,6 +1178,8 @@ struct GuiApplication::StreamView {
       std::make_shared<slint::VectorModel<slint::SharedString>>();
   std::shared_ptr<slint::VectorModel<slint::SharedString>> display_tab_model =
       std::make_shared<slint::VectorModel<slint::SharedString>>();
+  std::shared_ptr<slint::VectorModel<ui::QuickSwitchDevice>> quick_switch_model =
+      std::make_shared<slint::VectorModel<ui::QuickSwitchDevice>>();
   std::shared_ptr<slint::VectorModel<slint::SharedString>> resolution_model =
       std::make_shared<slint::VectorModel<slint::SharedString>>();
   DisplayResolutionInfo resolution_choices;
@@ -1208,6 +1214,7 @@ struct GuiApplication::StreamView {
   unsigned endpoint_window_number = 1;
   ConfigCenter::StreamWindowSize normal_size{1280, 720};
   int position_attempts = 2;
+  bool auto_reconnect_triggered = false;
 #if defined(_WIN32)
   WindowsStreamFullscreen windows_fullscreen;
 #endif
@@ -1369,6 +1376,9 @@ struct GuiApplication::StreamView {
 struct GuiApplication::SlintUi {
 #if _WIN32
   SessionEndObserver session_end;
+#elif defined(__APPLE__)
+  MacHostPowerGuard host_power_guard;
+  std::optional<std::chrono::steady_clock::time_point> wake_reconnect_at;
 #endif
   gallery::Workspace gallery;
   std::filesystem::path gallery_path;
@@ -1385,6 +1395,7 @@ struct GuiApplication::SlintUi {
       std::make_shared<slint::VectorModel<ui::GalleryRecentDevice>>();
   std::string gallery_focus, gallery_auth_id, gallery_requested_auth,
       gallery_control_id;
+  bool gallery_auto_control_pending = false;
   std::chrono::steady_clock::time_point gallery_synced{};
   std::chrono::steady_clock::time_point gallery_network_synced{};
   std::shared_ptr<slint::VectorModel<ui::GalleryNetworkDevice>> gallery_network_model =
@@ -3140,17 +3151,19 @@ void GuiApplication::BindStreamCallbacks(StreamView& view) {
         /*start_dictation=*/false);
   });
 #endif
-  stream->on_switch_to_device([this](slint::SharedString id) {
+  stream->on_switch_to_device([this, &view](slint::SharedString id) {
     const std::string target_id(id);
     if (target_id.empty()) return;
+    if (target_id == view.session->remote_id_) return;
     if (auto* target = FindStreamView(target_id)) {
-      target->window->window().set_minimized(false);
-      target->window->show();
-#if defined(__APPLE__)
-      MacActivateWindow(target->window->window().appkit_view());
-#elif defined(_WIN32)
-      SetForegroundWindow(target->window->window().win32_hwnd());
-#endif
+      const auto status = target->session->connection_status_.load();
+      if (status == MiniRtcConnectionStatus::MiniRtcConnectionDisconnected ||
+          status == MiniRtcConnectionStatus::MiniRtcConnectionFailed ||
+          status == MiniRtcConnectionStatus::MiniRtcConnectionClosed) {
+        ReconnectSession(target_id);
+        return;
+      }
+      ShowStreamWindow(target->session);
       return;
     }
     // Not connected yet: the connecting state, password prompt and any error
@@ -3592,6 +3605,10 @@ void GuiApplication::BindStreamCallbacks(StreamView& view) {
 #if defined(__APPLE__)
     NotifyVideoFrameReady(*view.session);
 #endif
+  });
+  stream->on_reconnect_session([this, &view] {
+    if (FindRemoteSession(view.session->remote_id_) == view.session)
+      ReconnectSession(view.session->remote_id_);
   });
   stream->on_disconnect([this, &view] {
     if (FindRemoteSession(view.session->remote_id_) == view.session)
@@ -4136,6 +4153,18 @@ void GuiApplication::Tick() {
   SyncClipboardNotification();
   SyncFileTransferNotifications();
 #if defined(__APPLE__)
+  if (ui_->host_power_guard.TakeWakeEvent()) {
+    LOG_INFO("macOS woke from sleep; scheduling signaling reconnect");
+    ui_->wake_reconnect_at = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+  }
+  if (ui_->wake_reconnect_at &&
+      std::chrono::steady_clock::now() >= *ui_->wake_reconnect_at) {
+    ui_->wake_reconnect_at.reset();
+    if (IdConnectionsAllowed() && peer_) {
+      LOG_INFO("Reconnecting signaling server after macOS wake");
+      ForceSignalReconnect(false);
+    }
+  }
   // Native hide/show may complete after its callback. Re-evaluate after all
   // session windows have been synchronized, including the last session close.
   if (ui_->tray) ui_->tray->SyncDockVisibility();
@@ -5466,10 +5495,24 @@ void GuiApplication::SyncStreamWindows() {
     it->second.SaveSize(*config_center_);
     it = ui_->streams.erase(it);
   }
+  std::vector<std::string> auto_reconnect_ids;
   for (const auto& [id, session] : open) {
     auto [it, created] = ui_->streams.try_emplace(id, session);
     if (created) InitializeStreamWindow(it->second);
     SyncStreamWindow(it->second);
+    const auto status = session->connection_status_.load();
+    if (!it->second.auto_reconnect_triggered &&
+        !session->closing_ &&
+        !session->remote_close_pending_ &&
+        (status == MiniRtcConnectionStatus::MiniRtcConnectionDisconnected ||
+         status == MiniRtcConnectionStatus::MiniRtcConnectionFailed)) {
+      it->second.auto_reconnect_triggered = true;
+      auto_reconnect_ids.push_back(id);
+    }
+  }
+  for (const auto& id : auto_reconnect_ids) {
+    LOG_INFO("Remote stream dropped unexpectedly; auto-reconnecting");
+    ReconnectSession(id);
   }
 }
 
@@ -5501,6 +5544,7 @@ void GuiApplication::InitializeStreamWindow(StreamView& view) {
   ui_localization::ApplyStreamWindowStrings(stream, localization_language_index_);
   stream->set_display_full_names(view.display_model);
   stream->set_displays(view.display_tab_model);
+  stream->set_quick_switch_devices(view.quick_switch_model);
   stream->set_remote_resolutions(view.resolution_model);
   stream->set_stats_rows(view.stats_model);
   stream->set_native_cursor_supported(kHasNativeStreamCursor);
@@ -5746,8 +5790,7 @@ void GuiApplication::SyncStreamDisplayTabs(StreamView& view, bool connected) {
           is_connected,
       });
     }
-    stream->set_quick_switch_devices(
-        std::make_shared<slint::VectorModel<ui::QuickSwitchDevice>>(std::move(quick_items)));
+    ui::UpdateModelRows(*view.quick_switch_model, std::move(quick_items));
   }
 #if defined(__APPLE__)
   auto* metal = dynamic_cast<MacMetalVideoRenderer*>(view.renderer.get());
@@ -7598,6 +7641,91 @@ void GuiApplication::DisconnectSession(const std::string& id) {
   if (connection_dialog_target_ == remote_id) connection_dialog_target_.clear();
 }
 
+void GuiApplication::ReconnectSession(const std::string& id) {
+  const auto props = FindRemoteSession(id);
+  if (!props) {
+    ConnectFromUi(id);
+    return;
+  }
+  const std::string remote_id = props->remote_id_;
+  if (props->lan_session_) {
+    const auto endpoint = lan::FormatEndpoint(
+        props->lan_session_->target.address, props->lan_session_->target.port);
+    const std::string password = props->remote_password_;
+    const bool remember = props->remember_password_;
+    DisconnectSession(remote_id);
+    if (LanAvailable() && !endpoint.empty()) {
+      slint::Timer::single_shot(
+          std::chrono::milliseconds(150),
+          [this, endpoint, password, remember] {
+            if (ui_) {
+              ui_->main->invoke_request_lan_connection(
+                  UiText(endpoint), UiText(password), remember);
+            }
+          });
+    }
+    return;
+  }
+
+  std::string password = props->remote_password_;
+  if (password.empty() && thumbnail_) {
+    password = thumbnail_->LoadConnectionPassword(
+        remote_id, Thumbnail::ConnectionOrigin::Foreground);
+  }
+  const bool remember = props->remember_password_ || !password.empty();
+  const bool background = props->wall_managed_;
+
+  if (controlled_remote_id_ == remote_id)
+    ReleaseControl();
+  else if (!gallery_group_control_id_.empty())
+    ReleasePressedInput();
+  keyboard_.ReleaseRemotePressedKeys(remote_id, "stream_reconnect");
+
+  pending_reconnects_[remote_id] = {password, remember, background};
+  CloseRemoteSession(props);
+  ResetRemoteSessionResources(props);
+  {
+    std::unique_lock lock(remote_sessions_mutex_);
+    remote_sessions_.erase(remote_id);
+  }
+  if (connection_dialog_target_ == remote_id) connection_dialog_target_.clear();
+
+  if (session_cleanup_tasks_.find(remote_id) == session_cleanup_tasks_.end()) {
+    pending_reconnects_.erase(remote_id);
+    ConnectTo(remote_id, password.c_str(), remember, false, background);
+  }
+  LOG_INFO("Queued reconnect for remote session");
+}
+
+bool GuiApplication::TryStartGalleryControl(const std::string& value, bool group) {
+  auto props = FindRemoteSession(value);
+  if (value.empty() || value != ui_->gallery_focus || !props || props->view_only_ ||
+      !props->peer_ || props->closing_ ||
+      props->connection_status_ != MiniRtcConnectionStatus::MiniRtcConnectionConnected)
+    return false;
+  {
+    std::lock_guard lock(props->gallery_frame_mutex_);
+    if (!props->gallery_rgba_) return false;
+  }
+  ReleaseControl();
+  ui_->gallery_previous_mouse_control = props->control_mouse_;
+  ui_->gallery_control_id = props->remote_id_;
+  controlled_remote_id_ = props->remote_id_;
+  if (group) gallery_group_control_id_ = props->remote_id_;
+  ui_->wall->set_gallery_group_controlling(!gallery_group_control_id_.empty());
+  props->control_mouse_ = true;
+  props->enable_mouse_control_ = true;
+  props->clipboard_focused_ = true;
+  // The gallery window FocusScope owns keyboard input. Native capture stays
+  // off so local toolbar/menu events never leak into this remote session.
+  start_keyboard_capturer_ = false;
+#if defined(__linux__) && !defined(__OHOS__)
+  keyboard_.SetWaylandSurface(ui_->wall->window().wayland_surface());
+#endif
+  ui_->wall->set_gallery_controlling(true);
+  return true;
+}
+
 void GuiApplication::ResetPointerMotion() {
   ui_->pointer_motion = {};
   ui_->wall->global<ui::RemoteCursor>().invoke_reset();
@@ -8764,10 +8892,12 @@ void GuiApplication::GalleryAction(const std::string& action,
     wall.page = 0;
     wall.selected.clear();
     ui_->gallery_focus.clear();
+    ui_->gallery_auto_control_pending = false;
   } else if (action == "selection" || action == "view-mode") {
     ReleaseControl();
     wall.selected.clear();
     ui_->gallery_focus.clear();
+    ui_->gallery_auto_control_pending = false;
   } else if (action == "select") {
     if (!wall.selected.erase(value)) wall.selected.insert(value);
   } else if (action == "all-select") {
@@ -8776,42 +8906,22 @@ void GuiApplication::GalleryAction(const std::string& action,
     ReleaseControl();
     wall.page += value == "next" ? 1 : -1;
     ui_->gallery_focus.clear();
+    ui_->gallery_auto_control_pending = false;
   } else if (action == "focus") {
     ReleaseControl();
     ui_->gallery_focus = value;
+    ui_->gallery_auto_control_pending = !value.empty();
+    if (!value.empty() && TryStartGalleryControl(value, false)) {
+      ui_->gallery_auto_control_pending = false;
+    }
   } else if (action == "group-release") {
     // Flush releases to the old group before returning to single-device input.
     ReleasePressedInput();
     gallery_group_control_id_.clear();
     ui_->wall->set_gallery_group_controlling(false);
   } else if (action == "control" || action == "group-control") {
-    ReleaseControl();
-    auto props = FindRemoteSession(value);
-    if (value != ui_->gallery_focus || !props || props->view_only_ || !props->peer_ ||
-        props->closing_ ||
-        props->connection_status_ != MiniRtcConnectionStatus::MiniRtcConnectionConnected)
-      return;
-    {
-      std::lock_guard lock(props->gallery_frame_mutex_);
-      if (!props->gallery_rgba_ ||
-          std::chrono::steady_clock::now() - props->gallery_frame_at_ > 5s)
-        return;
-    }
-    ui_->gallery_previous_mouse_control = props->control_mouse_;
-    ui_->gallery_control_id = props->remote_id_;
-    controlled_remote_id_ = props->remote_id_;
-    if (action == "group-control") gallery_group_control_id_ = props->remote_id_;
-    ui_->wall->set_gallery_group_controlling(!gallery_group_control_id_.empty());
-    props->control_mouse_ = true;
-    props->enable_mouse_control_ = true;
-    props->clipboard_focused_ = true;
-    // The gallery window FocusScope owns keyboard input. Native capture stays
-    // off so local toolbar/menu events never leak into this remote session.
-    start_keyboard_capturer_ = false;
-#if defined(__linux__) && !defined(__OHOS__)
-    keyboard_.SetWaylandSurface(ui_->wall->window().wayland_surface());
-#endif
-    ui_->wall->set_gallery_controlling(true);
+    ui_->gallery_auto_control_pending = false;
+    TryStartGalleryControl(value, action == "group-control");
   } else if (action == "remove") {
     ReleaseControl();
     auto updated = wall;
@@ -8835,6 +8945,7 @@ void GuiApplication::GalleryAction(const std::string& action,
       ui_->gallery_focus.clear();
     }
   } else if (action == "release") {
+    ui_->gallery_auto_control_pending = false;
     ReleaseControl();
   } else if (action == "connect" || action == "disconnect" || action == "mute" ||
              action == "unmute" || action == "file") {
@@ -9600,8 +9711,64 @@ void GuiApplication::SyncGallery() {
       preview_ids.insert(id);
       const auto viewport = ui_->gallery_focus == id
           ? gallery_viewport : gallery_preview_viewport;
-      props->gallery_preview_width_ =
+      const int target_width =
           std::max({320, viewport.width, viewport.height});
+      props->gallery_preview_width_ = target_width;
+      bool needs_seed = false;
+      {
+        std::lock_guard lock(props->gallery_frame_mutex_);
+        needs_seed = !props->gallery_rgba_;
+      }
+      if (needs_seed) {
+        // Seed gallery preview from the latest decoded NV12 frame (CPU or
+        // native renderer) so already-connected or static remote screens do not
+        // show a black tile while waiting for a new change frame.
+        std::vector<unsigned char> seed_nv12;
+        int w = 0, h = 0;
+        {
+          std::lock_guard lock(props->video_frame_mutex_);
+          if (props->front_frame_ && !props->front_frame_->empty() &&
+              props->video_width_ > 0 && props->video_height_ > 0) {
+            seed_nv12 = *props->front_frame_;
+            w = props->video_width_;
+            h = props->video_height_;
+          }
+        }
+        if (seed_nv12.empty()) {
+          if (auto native_renderer = props->GetVideoRenderer()) {
+            native_renderer->CopyLatestNv12(props->remote_id_, &seed_nv12, &w, &h);
+          }
+        }
+        const size_t expected_bytes =
+            (w > 0 && h > 0) ? static_cast<size_t>(w) * h * 3 / 2 : 0;
+        if (!seed_nv12.empty() && seed_nv12.size() >= expected_bytes &&
+            w > 0 && h > 0 && w <= 16384 && h <= 16384 && !(w % 2) && !(h % 2)) {
+          const double scale = std::min(
+              {1.0, double(target_width) / w, double(target_width) / h});
+          const int dw = std::max(2, int(w * scale) & ~1);
+          const int dh = std::max(2, int(h * scale) & ~1);
+          std::vector<unsigned char> scaled(static_cast<size_t>(dw) * dh * 3 / 2);
+          std::vector<unsigned char> scratch;
+          if (ScaleNv12ViaI420(seed_nv12.data(), w, seed_nv12.data() + w * h, w,
+                               w, h, scaled.data(), dw,
+                               scaled.data() + dw * dh, dw, dw, dh,
+                               libyuv::kFilterBilinear, &scratch) == 0) {
+            auto rgba = std::make_shared<std::vector<unsigned char>>(
+                static_cast<size_t>(dw) * dh * 4);
+            if (libyuv::NV12ToABGR(scaled.data(), dw, scaled.data() + dw * dh,
+                                   dw, rgba->data(), dw * 4, dw, dh) == 0) {
+              std::lock_guard lock(props->gallery_frame_mutex_);
+              if (!props->gallery_rgba_) {
+                props->gallery_rgba_ = std::move(rgba);
+                props->gallery_width_ = dw;
+                props->gallery_height_ = dh;
+                props->gallery_frame_at_ = now;
+                ++props->gallery_sequence_;
+              }
+            }
+          }
+        }
+      }
       std::lock_guard lock(props->gallery_frame_mutex_);
       if (props->gallery_rgba_) {
         auto& cached = ui_->gallery_previews[id];
@@ -9646,6 +9813,12 @@ void GuiApplication::SyncGallery() {
   ui_->wall->set_gallery_focused(ui_->gallery_focus.empty()
                                      ? ui::GalleryTile{}
                                      : make_tile(ui_->gallery_focus, true));
+  if (visible && !ui_->gallery_focus.empty() && ui_->gallery_control_id.empty() &&
+      ui_->gallery_auto_control_pending) {
+    if (TryStartGalleryControl(ui_->gallery_focus, false)) {
+      ui_->gallery_auto_control_pending = false;
+    }
+  }
   // Count each newly submitted image once, including conversion and UI queue
   // time. Slint image submission does not confirm physical screen presentation.
   for (const auto& timing : submitted_previews) timing.MarkSubmitted();
