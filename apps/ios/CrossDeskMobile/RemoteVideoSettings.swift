@@ -9,7 +9,8 @@ struct RemoteVideoSettings: Equatable {
     static let frameRates = [30, 60, 120, 144]
 
     static func recommendation(longEdge: CGFloat) -> Int {
-        longEdge > 0 && longEdge <= 1280 ? 0 : 1
+        if longEdge > 1920 { return 2 }
+        return longEdge > 0 && longEdge <= 1280 ? 0 : 1
     }
     static func quality(saved: Int, recommended: Int) -> Int {
         (0...2).contains(saved) ? saved : recommended

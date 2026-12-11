@@ -133,7 +133,7 @@ UpdateCheckResult CheckUpdate() {
 #if defined(__OHOS__)
           // A Linux package cannot be installed by Harmony's package manager.
           // Until the manifest has a Harmony artifact, use the release website.
-          info->download_url = "https://crossdesk.cn";
+          info->download_url = "http://your-server.example.com:9098";
 #elif defined(__linux__)
           std::string architecture;
 #if defined(__x86_64__)
@@ -155,11 +155,25 @@ UpdateCheckResult CheckUpdate() {
                                                      false
 #endif
           );
+          // Prefer this platform's published version when present so a newer
+          // release for another OS does not prompt an unavailable update here.
+          if (manifest.contains("downloads") && manifest["downloads"].is_object() &&
+              manifest["downloads"].contains(platform) &&
+              manifest["downloads"][platform].is_object() &&
+              manifest["downloads"][platform].contains("version") &&
+              manifest["downloads"][platform]["version"].is_string()) {
+            const auto plat_ver = manifest["downloads"][platform]["version"].get<std::string>();
+            if (IsValidAppVersion(plat_ver)) {
+              info->version = plat_ver;
+            }
+          }
 #if !defined(__linux__)
-          info->download_url = updater::DownloadUrl(manifest.dump(), platform, info->version);
+          const auto download_url = updater::DownloadUrl(manifest.dump(), platform, info->version);
+          info->download_url = download_url;
 #endif
 #if !CROSSDESK_PORTABLE
-          if (updater::DownloadUrl(manifest.dump(), platform, info->version) != "https://crossdesk.cn")
+          const auto envelope_url = updater::DownloadUrl(manifest.dump(), platform, info->version);
+          if (envelope_url != "http://your-server.example.com:9098")
             info->update_envelope = updater::SignedDownload(manifest.dump(), platform);
 #endif
 #endif

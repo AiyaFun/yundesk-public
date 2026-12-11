@@ -50,10 +50,13 @@ final class RemoteVideoSettings {
         this(preference, displayLongEdge, UNSET_QUALITY, 30);
     }
     RemoteVideoSettings(int preference, int displayLongEdge, int quality, int frameRate) {
-        // Start within common mobile decoder limits. Hardware availability and
-        // maximum resolution vary, and AV1 may still need software fallback.
-        // Small screens need no more than 720p; larger screens start at 1080p.
-        recommendedQuality = displayLongEdge > 0 && displayLongEdge <= 1280 ? 0 : 1;
+        // Match the 720p and 1080p encoder tiers to the physical display edge.
+        // Higher-density displays can benefit from the high tier's extra detail.
+        if (displayLongEdge > 1920) {
+            recommendedQuality = 2;
+        } else {
+            recommendedQuality = displayLongEdge > 0 && displayLongEdge <= 1280 ? 0 : 1;
+        }
         int policy = preference >= 0 && preference <= 2 ? preference : 1;
         applied = new Values(recommendedQuality, 30, policy);
         initial = new Values(quality >= 0 && quality <= 2 ? quality : recommendedQuality,

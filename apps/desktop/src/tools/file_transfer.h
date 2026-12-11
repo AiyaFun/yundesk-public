@@ -40,9 +40,9 @@ class FileReceiver {
     output_dir_ = dir;
     session_.SetDirectory(dir);
   }
+  static std::filesystem::path GetDefaultDesktopPath();
 
  private:
-  static std::filesystem::path GetDefaultDesktopPath();
   mutable std::mutex directory_mutex_;
   std::filesystem::path output_dir_;
   OnSendAck on_send_ack_;

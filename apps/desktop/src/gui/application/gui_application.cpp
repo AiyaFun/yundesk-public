@@ -2229,6 +2229,7 @@ void GuiApplication::ResetSettingsUi(bool gallery_window) {
         main->global<ui::LanStrings>().invoke_error_message(UiText(error.what())));
   }
   main->set_force_relay_enabled(config_center_->IsForceRelay());
+  main->set_disable_relay_enabled(config_center_->GetTurnMode() == ConfigCenter::TURN_MODE::DISABLED);
   main->set_self_hosted_enabled(enable_self_hosted_);
 #ifdef _WIN32
   // The machine setting can also be changed by the CLI or another admin.
@@ -6135,13 +6136,16 @@ void GuiApplication::SyncStreamWindow(StreamView& view) {
       stream->set_remote_is_portrait(props->video_height_ > props->video_width_);
     }
   }
-  const auto mode = props->traversal_mode_.load();
-  const bool direct = mode == MiniRtcTraversalP2P &&
-                      status == MiniRtcConnectionConnected;
-  stream->set_stats_connection_mode(UiText(mode == MiniRtcTraversalP2P
-      ? localization::connection_mode_direct[localization_language_index_]
-      : mode == MiniRtcTraversalRelay
-          ? localization::connection_mode_relay[localization_language_index_] : "—"));
+  const bool connected = status == MiniRtcConnectionConnected;
+  const auto mode = props->lan_session_ ? MiniRtcTraversalP2P : props->traversal_mode_.load();
+  const bool direct = connected && mode == MiniRtcTraversalP2P;
+  const bool relay = connected && mode == MiniRtcTraversalRelay;
+  stream->set_stats_connection_mode(UiText(direct
+      ? (props->lan_session_
+          ? localization::Literal("局域网连接", localization_language_index_)
+          : localization::connection_mode_direct[localization_language_index_])
+      : relay ? localization::connection_mode_relay[localization_language_index_] : "—"));
+  stream->set_can_retry_direct(relay && !config_center_->IsForceRelay());
   stream->set_stats_local_endpoint(UiText(direct ? net.local_endpoint : ""));
   std::string remote_endpoint = direct ? net.remote_endpoint : "";
   const auto& session = props->lan_session_;
@@ -6922,6 +6926,7 @@ bool GuiApplication::SaveSettingsFromUi(bool gallery_window) {
   if (ui_->Window(gallery_window)->get_receive_folder_pending()) return false;
 #endif
   const auto previous_route = GetSignalingRoute(*config_center_);
+  const auto previous_turn_mode = config_center_->GetTurnMode();
   const bool saved = PersistSettingsFromUi(gallery_window);
   const bool route_changed = previous_route != GetSignalingRoute(*config_center_);
   auto& other = ui_->Window(!gallery_window);
@@ -6930,7 +6935,8 @@ bool GuiApplication::SaveSettingsFromUi(bool gallery_window) {
     other->set_signaling_proxy(UiText(config_center_->GetSignalingProxy()));
   // Individual settings are committed separately. Even if a later setter
   // fails, the saved endpoint and preview preference already apply.
-  if (saved || route_changed) ApplySettingsFromConfig(route_changed);
+  if (saved || route_changed || previous_turn_mode != config_center_->GetTurnMode())
+    ApplySettingsFromConfig(route_changed);
   else settings_.ApplyPreviewPreference();
   if (saved) {
     ResetSettingsUi(gallery_window);
@@ -7292,8 +7298,21 @@ bool GuiApplication::PersistSettingsFromUi(bool gallery_window) {
         localization::Literal("保存失败，请重试", localization_language_index_)));
     return false;
   }
-  config_center_->SetForceRelay(main->get_force_relay_enabled());
-  main->set_force_relay_enabled(config_center_->IsForceRelay());
+  const auto turn_mode = config_center_->GetTurnMode();
+  const bool relay_disabled = main->get_disable_relay_enabled();
+  const bool force_relay = main->get_force_relay_enabled();
+  if (relay_disabled != (turn_mode == ConfigCenter::TURN_MODE::DISABLED) ||
+      force_relay != config_center_->IsForceRelay()) {
+    const int result = relay_disabled
+        ? config_center_->SetTurnMode(ConfigCenter::TURN_MODE::DISABLED)
+        : config_center_->SetForceRelay(force_relay);
+    if (result != 0) {
+      if (wall_changed) previous_wall.Save(shared_wall_path);
+      main->set_settings_save_error(UiText(
+          localization::Literal("保存失败，请重试", localization_language_index_)));
+      return false;
+    }
+  }
 #if !defined(__OHOS__)
 #ifdef _WIN32
   std::string autostart_error;
@@ -9392,7 +9411,7 @@ void GuiApplication::SyncGallery() {
                                              : FormatPeerId(id.c_str()));
       const auto mode = props->lan_session_ ? MiniRtcTraversalP2P : props->traversal_mode_.load();
       device.mode = UiText(mode == MiniRtcTraversalMode::MiniRtcTraversalP2P
-          ? tr("直连")
+          ? tr(props->lan_session_ ? "局域网连接" : "直连")
           : mode == MiniRtcTraversalMode::MiniRtcTraversalUnknown
               ? tr("等待统计")
               : tr("中继"));
@@ -9894,25 +9913,22 @@ void GuiApplication::SyncGallery() {
               props->video_settings_.quality, props->video_settings_.frame_rate,
               props->video_settings_.preference, props->audio_allowed_.load());
         }
-        if (props->wall_managed_)
-          wall.stream_settings.ApplyFrameRate(demand, props->preview_fps15_supported_);
-        if (!props->high_frame_rate_supported_) demand.frame_rate = std::min(demand.frame_rate, 60);
         const bool needs_sync = props->preview_needs_sync_.exchange(false);
         const auto* view = FindStreamView(id);
         const bool stream_visible = view && view->Visible() && props->stream_window_open_;
         const bool stream_needs_video = view && props->stream_window_open_ &&
             (stream_visible || !view->subscribed_displays.empty() || !config_center_->IsPauseVideoWhenMinimized());
+        const bool wall_preview = props->wall_managed_ && !stream_needs_video;
+        if (wall_preview)
+          wall.stream_settings.ApplyFrameRate(demand, props->preview_fps15_supported_);
+        if (!props->high_frame_rate_supported_) demand.frame_rate = std::min(demand.frame_rate, 60);
         if (props->preview_resolution_supported_) {
           const auto wall_viewport = !preview_ids.count(gallery_id)
               ? gallery::PreviewResolution{}
               : ui_->gallery_focus == gallery_id ? gallery_viewport
                                         : gallery_preview_viewport;
           const auto resolution = props->preview_resolution_.Update(
-              wall.stream_settings.Resolution(
-                  props->wall_managed_, wall_viewport,
-                  stream_visible ? gallery::PreviewResolution::Viewport(
-                      view->window->get_video_area_width(), view->window->get_video_area_height(),
-                      view->window->window().scale_factor()) : gallery::PreviewResolution{}),
+              wall.stream_settings.Resolution(wall_preview, wall_viewport, {}),
               now, needs_sync);
           demand.version = 2;
           demand.width = resolution.width;
@@ -9923,12 +9939,12 @@ void GuiApplication::SyncGallery() {
         gallery::PreviewBandwidthDemand bandwidth;
         if (props->preview_bandwidth_supported_) {
           demand.max_bitrate_bps = 0;
-          if (props->wall_managed_ && demand.fps > 0) {
+          if (wall_preview && demand.fps > 0) {
             bandwidth = {
                 gallery::PreviewBandwidthDemand::Estimate(
                     demand.width, demand.height,
                     demand.fps == 60 ? demand.frame_rate : demand.fps),
-                stream_visible || (visible && ui_->gallery_focus == gallery_id)};
+                visible && ui_->gallery_focus == gallery_id};
           }
         }
         bandwidth_demands.push_back(bandwidth);

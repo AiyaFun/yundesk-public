@@ -270,7 +270,11 @@ export class VideoSettings {
   lastSaveFields: number = 0;
   private outstanding: Map<number, number> = new Map<number, number>();
   constructor(preference: number = 1, longEdge: number = 1920, savedQuality: number = -1, savedRate: number = 30) {
-    this.recommended = longEdge > 0 && longEdge <= 1280 ? 0 : 1;
+    if (longEdge > 1920) {
+      this.recommended = 2;
+    } else {
+      this.recommended = longEdge > 0 && longEdge <= 1280 ? 0 : 1;
+    }
     this.applied = { quality: this.recommended, frameRate: 30, preference: clamp(preference, 0, 2) };
     const quality = Number.isInteger(savedQuality) && savedQuality >= 0 && savedQuality <= 2 ? savedQuality : this.recommended;
     this.initial = { quality: quality, frameRate: videoFrameRates.includes(savedRate) ? savedRate : 30, preference: this.applied.preference };

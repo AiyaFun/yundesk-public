@@ -154,7 +154,7 @@ std::string DownloadUrl(const std::string& manifest, const std::string& platform
     if (download.at("version") == version && download.at("filename") == filename &&
         download.at("url") == url) return url;
   } catch (const std::exception&) {}
-  return "https://crossdesk.cn";
+  return kDownloadOrigin;
 }
 
 std::string SignedDownload(const std::string& manifest, const std::string& platform) {

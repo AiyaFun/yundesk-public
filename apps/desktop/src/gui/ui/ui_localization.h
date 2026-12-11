@@ -174,6 +174,9 @@ inline int ApplyMainWindowStrings(
   strings.set_pause_video_when_minimized_hint(
       Text(localization::pause_video_when_minimized_hint[language]));
   strings.set_force_relay(Text(localization::force_relay[language]));
+  strings.set_disable_relay(Text(localization::Literal("关闭服务器中继", language)));
+  strings.set_disable_relay_hint(Text(localization::Literal(
+      "对新连接生效。允许中继时，找到可用的直连线路便会自动切换。", language)));
   strings.set_signaling_proxy_label(Text(localization::signaling_proxy[language]));
   strings.set_signaling_proxy_hint(Text(localization::signaling_proxy_hint[language]));
   strings.set_self_hosted(
@@ -397,6 +400,8 @@ inline int ApplyStreamWindowStrings(
   strings.set_stats_connection_latency(Text(localization::connection_latency[language]));
   strings.set_stats_connection_mode(
       Text(localization::connection_mode[language]));
+  strings.set_retry_direct(Text(localization::Literal("重试直连", language)));
+  strings.set_reconnect(Text(localization::signal_reconnect[language]));
   strings.set_stats_local_endpoint(Text(localization::Literal("本端地址", language)));
   strings.set_stats_remote_endpoint(Text(localization::Literal("对端地址", language)));
   strings.set_stats_encoder(Text(localization::remote_video_encoder[language]));

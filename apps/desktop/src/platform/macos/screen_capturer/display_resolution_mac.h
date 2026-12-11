@@ -20,6 +20,7 @@
 #include <memory>
 #include <tuple>
 
+#include "../virtual_display/headless_display.h"
 #include "display_info.h"
 #include <display_resolution.h>
 
@@ -42,6 +43,11 @@ inline std::optional<DisplayResolution> MacDisplayPixelSize(CGDisplayModeRef mod
   const auto height = CGDisplayModeGetPixelHeight(mode);
   if (!width || !height || width > 32768 || height > 32768) return std::nullopt;
   return DisplayResolution{int(width), int(height)};
+}
+
+inline int MacVirtualDisplayOrientation(CGDisplayModeRef mode) {
+  const auto size = MacDisplayResolution(mode);
+  return size.height > size.width ? 90 : 0;
 }
 
 inline bool ResolveMacResolutionDisplay(const DisplayInfo &display,
@@ -157,6 +163,42 @@ public:
     return nullptr;
   }
 
+  // WindowServer may omit some registered modes. Prefer the swapped size,
+  // then the nearest available size in that orientation at the same density
+  // and refresh rate when possible.
+  CGDisplayModeRef OppositeOrientation(CGDisplayModeRef source) const {
+    const auto size = MacDisplayResolution(source);
+    const auto pixels = MacDisplayPixelSize(source);
+    if (!modes_ || !ValidDisplayResolution(size) || !pixels) return nullptr;
+    const bool portrait = size.height <= size.width;
+    const double density = double(pixels->width) / size.width;
+    const double refresh = CGDisplayModeGetRefreshRate(source);
+    CGDisplayModeRef closest = nullptr;
+    std::tuple<int, double, double> closest_rank;
+    for (CFIndex index = 0; index < CFArrayGetCount(modes_); ++index) {
+      auto mode = static_cast<CGDisplayModeRef>(
+          const_cast<void *>(CFArrayGetValueAtIndex(modes_, index)));
+      const auto mode_size = MacDisplayResolution(mode);
+      const auto mode_pixels = MacDisplayPixelSize(mode);
+      if (!ValidDisplayResolution(mode_size) || !mode_pixels ||
+          mode_size.width == mode_size.height ||
+          portrait != (mode_size.height > mode_size.width) ||
+          !CGDisplayModeIsUsableForDesktopGUI(mode) ||
+          (CGDisplayModeGetIOFlags(mode) &
+              (kDisplayModeInterlacedFlag | kDisplayModeStretchedFlag)))
+        continue;
+      const auto rank = std::make_tuple(
+          std::abs(mode_size.width - size.height) + std::abs(mode_size.height - size.width),
+          std::abs(double(mode_pixels->width) / mode_size.width - density),
+          std::abs(CGDisplayModeGetRefreshRate(mode) - refresh));
+      if (!closest || rank < closest_rank) {
+        closest = mode;
+        closest_rank = rank;
+      }
+    }
+    return closest;
+  }
+
   CGDisplayModeRef current;
 
 private:
@@ -258,18 +300,20 @@ CaptureMacDisplayResolution(const std::vector<DisplayInfo> &displays,
     if (!ResolveMacResolutionDisplay(display, id, current_key) ||
         current_key != key)
       return false;
+    MacResolutionModes modes(id);
+    auto target = original.get();
+    // Headless orientation is encoded in the mode. Restore the original size
+    // in the current orientation, matching the physical-display policy.
+    if (modes.current && MacHeadlessDisplay::NameFor(id) &&
+        MacVirtualDisplayOrientation(modes.current) != MacVirtualDisplayOrientation(target)) {
+      target = modes.OppositeOrientation(target);
+      if (!target) return false;
+    }
+    if (SameMacResolutionMode(modes.current, target)) return true;
+    if (CGDisplaySetDisplayMode(id, target, nullptr) != kCGErrorSuccess) return false;
     CGDisplayModeRef current = CGDisplayCopyDisplayMode(id);
-    const bool unchanged = SameMacResolutionMode(current, original.get());
-    if (current)
-      CGDisplayModeRelease(current);
-    if (unchanged)
-      return true;
-    if (CGDisplaySetDisplayMode(id, original.get(), nullptr) != kCGErrorSuccess)
-      return false;
-    current = CGDisplayCopyDisplayMode(id);
-    const bool restored = SameMacResolutionMode(current, original.get());
-    if (current)
-      CGDisplayModeRelease(current);
+    const bool restored = SameMacResolutionMode(current, target);
+    if (current) CGDisplayModeRelease(current);
     return restored;
   };
 }
@@ -290,7 +334,17 @@ inline bool EnsureMonitorPanelLoaded() {
 
 inline MacDisplayOrientationInfo QueryMacDisplayOrientation(CGDirectDisplayID target_id) {
   MacDisplayOrientationInfo info{};
-  if (!target_id || !EnsureMonitorPanelLoaded()) return info;
+  if (!target_id) return info;
+  if (MacHeadlessDisplay::NameFor(target_id)) {
+    MacResolutionModes modes(target_id);
+    if (ValidDisplayResolution(MacDisplayResolution(modes.current))) {
+      info.orientation = MacVirtualDisplayOrientation(modes.current);
+      info.can_change = modes.OppositeOrientation(modes.current) != nullptr;
+      info.valid = true;
+    }
+    return info;
+  }
+  if (!EnsureMonitorPanelLoaded()) return info;
   Class mgr_cls = objc_getClass("MPDisplayMgr");
   if (!mgr_cls) return info;
   using AllocInitFn = id (*)(id, SEL);
@@ -333,8 +387,23 @@ inline MacDisplayOrientationInfo QueryMacDisplayOrientation(CGDirectDisplayID ta
 }
 
 inline bool SetMacDisplayOrientation(CGDirectDisplayID target_id, int degrees) {
-  if (!target_id || !EnsureMonitorPanelLoaded()) return false;
-  if (degrees != 0 && degrees != 90 && degrees != 180 && degrees != 270) return false;
+  if (!target_id || (degrees != 0 && degrees != 90 && degrees != 180 && degrees != 270))
+    return false;
+  if (MacHeadlessDisplay::NameFor(target_id)) {
+    if (degrees != 0 && degrees != 90) return false;
+    MacResolutionModes modes(target_id);
+    if (!ValidDisplayResolution(MacDisplayResolution(modes.current))) return false;
+    if (MacVirtualDisplayOrientation(modes.current) == degrees) return true;
+    const auto target = modes.OppositeOrientation(modes.current);
+    if (!target || CGDisplaySetDisplayMode(target_id, target, nullptr) != kCGErrorSuccess)
+      return false;
+    CGDisplayModeRef applied = CGDisplayCopyDisplayMode(target_id);
+    const bool accepted = SameMacResolutionMode(applied, target);
+    if (applied) CGDisplayModeRelease(applied);
+    if (!accepted) CGDisplaySetDisplayMode(target_id, modes.current, nullptr);
+    return accepted;
+  }
+  if (!EnsureMonitorPanelLoaded()) return false;
   Class mgr_cls = objc_getClass("MPDisplayMgr");
   if (!mgr_cls) return false;
   using AllocInitFn = id (*)(id, SEL);

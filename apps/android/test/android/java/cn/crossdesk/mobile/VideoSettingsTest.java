@@ -7,6 +7,13 @@ public class VideoSettingsTest {
     private final RemoteVideoSettings.Values first=new RemoteVideoSettings.Values(1,30,2),second=new RemoteVideoSettings.Values(0,60,1);
     private void same(RemoteVideoSettings.Values expected,RemoteVideoSettings.Values actual){assertEquals(expected.quality,actual.quality);assertEquals(expected.frameRate,actual.frameRate);assertEquals(expected.preference,actual.preference);}
 
+    @Test public void highResolutionDisplayRecommendsHighQualityAndKeepsSavedQuality() {
+        assertEquals(0, new RemoteVideoSettings(1, 1280).selection.quality);
+        assertEquals(1, new RemoteVideoSettings(1, 1920).selection.quality);
+        assertEquals(2, new RemoteVideoSettings(1, 2560).selection.quality);
+        assertEquals(0, new RemoteVideoSettings(1, 2560, 0, 30).selection.quality);
+    }
+
     @Test public void acknowledgementCommitsAndRejectionRollsBack(){
         RemoteVideoSettings state=new RemoteVideoSettings(1);state.setSupported(true);long id=state.begin(first);assertTrue(state.pending);same(new RemoteVideoSettings.Values(1,30,1),state.applied);
         state.receive(first,id,true);same(first,state.selection);assertFalse(state.pending);assertFalse(state.failed);state.expire(id);assertFalse(state.failed);

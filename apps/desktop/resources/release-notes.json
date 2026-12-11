@@ -1,56 +1,20 @@
 {
   "zh-CN": [
-    "双屏改为在同一个远控窗口内左右各 50% 并排显示，不再弹出另一个窗口；右侧屏幕可直接用鼠标操作，再点一次并排按钮或右上角 × 即可关闭。",
-    "修复 Mac 控制端按过 Option（语音输入）后切到其他应用再回来，远程控制失效、只能重新连接的问题。",
-    "并排显示的右半屏画面先按显示尺寸缩小再处理，明显降低 CPU 和内存占用。",
-    "连接稳定性：提交密码时如果信令正在重连，不会再一直卡在「验证中」；弱网下在线设备不再频繁显示为离线；修复 Android 8–12 可能无法发起连接的问题。",
-    "修复语音输入带特殊字符时可能闪退、语音工具粘贴失败后远端 V 键卡住，以及被控端收到异常副屏鼠标数据时可能退出的问题。"
+    "常规设置新增服务器中继开关。支持的双方在中继连接后找到可用直连时会自动切换，连接状态显示为局域网连接、直连或中继。",
+    "macOS 自动虚拟屏支持横竖切换，切换时优先保留刷新率。",
+    "独立远控窗口请求原始分辨率，高分辨率手机默认推荐高画质。",
+    "把文件拖进远控画面即可发送。识别不到目标文件夹时，文件会发送到远端接收目录。"
   ],
   "en-US": [
-    "Dual-screen now shows both displays side by side (50%/50%) inside the same session window instead of opening a separate window; the right display can be controlled directly, and clicking the side-by-side button again or × closes it.",
-    "Fixed remote control being lost after pressing Option (voice input) on a Mac controller, switching to another app and coming back, which previously required reconnecting.",
-    "The right-hand pane in side-by-side view is now downscaled to its on-screen size first, greatly reducing CPU and memory use.",
-    "Connection stability: submitting a password while signaling reconnects no longer hangs on \"Verifying\"; online devices no longer flicker to offline on weak networks; fixed connections possibly failing to start on Android 8–12.",
-    "Fixed a possible crash on voice input containing special characters, a stuck remote V key after a failed voice-tool paste, and a possible host exit on malformed secondary-display mouse data."
+    "Disable server relay from general settings. Supported peers switch to a direct connection when available and show Local network, Direct, or Relay as the connection type.",
+    "The automatic virtual display on macOS can switch between landscape and portrait and preserves its refresh rate when supported.",
+    "Standalone sessions request the original resolution. High-resolution phones now recommend High quality by default.",
+    "Drop files onto the remote screen. When the target folder cannot be detected, files go to the remote device's receive folder."
   ],
   "zh-Hant": [
-    "修正 Windows 控制端使用部分 AMD 顯示卡時，遠端畫面可能全黑的問題。",
-    "從 Mac 遠端控制其他裝置時，現在可以使用 Fn 鍵執行本機操作。"
-  ],
-  "ru-RU": [
-    "Исправлена ошибка, из-за которой на клиентах Windows с некоторыми видеокартами AMD вместо удалённого экрана мог появляться чёрный экран.",
-    "При управлении другим устройством с Mac клавиша Fn теперь доступна для действий на самом Mac."
-  ],
-  "ja": [
-    "一部の AMD 製グラフィックスカードを搭載した Windows 端末で、接続先の画面が真っ黒になることがある問題を修正しました。",
-    "Mac から別の端末を遠隔操作しているときも、Mac 側の操作に Fn キーを使えるようになりました。"
-  ],
-  "ko": [
-    "일부 AMD 그래픽 카드를 사용하는 Windows 클라이언트에서 원격 화면이 검게 표시되던 문제를 수정했습니다.",
-    "Mac에서 다른 기기를 원격 제어하는 동안에도 Mac 자체 기능에 Fn 키를 사용할 수 있습니다."
-  ],
-  "de": [
-    "Ein Fehler wurde behoben, durch den auf Windows-Geräten mit bestimmten AMD-Grafikkarten der entfernte Bildschirm schwarz bleiben konnte.",
-    "Bei der Fernsteuerung eines anderen Geräts vom Mac aus lässt sich die Fn-Taste jetzt für lokale Aktionen verwenden."
-  ],
-  "fr": [
-    "Correction d’un problème qui pouvait rendre l’écran distant noir sur les clients Windows équipés de certaines cartes graphiques AMD.",
-    "Lorsque vous contrôlez un autre appareil depuis un Mac, la touche Fn reste désormais disponible pour les actions locales."
-  ],
-  "es": [
-    "Se corrigió un problema que podía hacer que la pantalla remota se viera negra en equipos Windows con determinadas tarjetas gráficas AMD.",
-    "Al controlar otro dispositivo desde un Mac, ahora puedes usar la tecla Fn para realizar acciones en el propio Mac."
-  ],
-  "pt-BR": [
-    "Corrigimos um problema que podia deixar a tela remota preta em computadores Windows com determinadas placas de vídeo AMD.",
-    "Ao controlar outro dispositivo a partir de um Mac, agora você pode usar a tecla Fn para ações no próprio Mac."
-  ],
-  "tr": [
-    "Bazı AMD ekran kartlarını kullanan Windows istemcilerinde uzak ekranın siyah görünmesine yol açabilen bir sorun giderildi.",
-    "Mac üzerinden başka bir cihazı kontrol ederken artık Mac’teki yerel işlemler için Fn tuşunu kullanabilirsiniz."
-  ],
-  "he": [
-    "תוקנה בעיה שבה המסך המרוחק היה עלול להופיע שחור במחשבי Windows עם כרטיסים גרפיים מסוימים של AMD.",
-    "בעת שליטה במכשיר אחר ממחשב Mac, אפשר כעת להשתמש במקש Fn לפעולות מקומיות ב-Mac."
+    "一般設定新增伺服器中繼開關。兩端均支援時，中繼連線找到可用直連後會自動切換。",
+    "macOS 自動虛擬螢幕支援橫向與直向切換，並優先保留更新率。",
+    "獨立遠端視窗請求原始解析度，高解析度手機預設建議高畫質。",
+    "將檔案拖進遠端畫面即可傳送。無法辨識目的資料夾時，檔案會傳到遠端接收資料夾。"
   ]
 }

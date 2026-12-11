@@ -42,7 +42,13 @@ FileTransferManager::FileTransferManager(GuiRuntime& owner)
 #ifdef __OHOS__
         {},
 #else
-        DropDirectoryAtPoint,
+        [this](int x, int y) {
+          auto directory = DropDirectoryAtPoint(x, y);
+          if (!directory.empty()) return directory;
+          const auto configured = owner_.config_center_->GetFileTransferSavePath();
+          return configured.empty() ? FileReceiver::GetDefaultDesktopPath()
+                                    : PathFromUtf8(configured);
+        },
 #endif
         [this](const auto& remote, const auto& message) { ObserveTransfer(remote, message); }) {}
 FileTransferManager::~FileTransferManager() { Shutdown(); }

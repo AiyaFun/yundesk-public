@@ -3319,10 +3319,10 @@
       "he": "מזהה מרוחק ⁦{0}⁩"
     },
     "对等连接失败": {
-      "zh-Hans": "对等连接失败",
-      "en": "P2P Failed",
+      "zh-Hans": "直连失败",
+      "en": "Direct connection Failed",
       "ru": "Сбой P2P",
-      "zh-Hant": "對等連線失敗",
+      "zh-Hant": "直連失敗",
       "ja": "P2P 失敗",
       "ko": "P2P 실패",
       "de": "P2P fehlgeschlagen",
@@ -3333,10 +3333,10 @@
       "he": "חיבור P2P נכשל"
     },
     "对等连接已关闭": {
-      "zh-Hans": "对等连接已关闭",
-      "en": "P2P closed",
+      "zh-Hans": "直连已关闭",
+      "en": "Direct connection closed",
       "ru": "P2P закрыто",
-      "zh-Hant": "對等連線已關閉",
+      "zh-Hant": "直連已關閉",
       "ja": "P2Pは終了しました",
       "ko": "P2P 폐쇄",
       "de": "P2P geschlossen",
@@ -3347,10 +3347,10 @@
       "he": "חיבור P2P נסגר"
     },
     "对等连接已建立": {
-      "zh-Hans": "对等连接已建立",
-      "en": "P2P Connected",
+      "zh-Hans": "直连已建立",
+      "en": "Direct connection Connected",
       "ru": "P2P подключено",
-      "zh-Hant": "對等連線已建立",
+      "zh-Hant": "直連已建立",
       "ja": "P2P接続済み",
       "ko": "P2P 연결됨",
       "de": "P2P verbunden",
@@ -3361,10 +3361,10 @@
       "he": "חיבור P2P הוקם"
     },
     "对等连接已断开": {
-      "zh-Hans": "对等连接已断开",
-      "en": "P2P Disconnected",
+      "zh-Hans": "直连已断开",
+      "en": "Direct connection Disconnected",
       "ru": "P2P отключено",
-      "zh-Hant": "對等連線已斷開",
+      "zh-Hant": "直連已斷開",
       "ja": "P2Pが切断されました",
       "ko": "P2P 연결 끊김",
       "de": "P2P getrennt",
@@ -7253,10 +7253,10 @@
       "he": "יוצר חיבור מאובטח…"
     },
     "正在建立对等连接...": {
-      "zh-Hans": "正在建立对等连接...",
-      "en": "P2P Connecting ...",
+      "zh-Hans": "正在建立直连...",
+      "en": "Direct connection Connecting ...",
       "ru": "Подключение P2P...",
-      "zh-Hant": "正在建立對等連線...",
+      "zh-Hant": "正在建立直連...",
       "ja": "P2P接続中...",
       "ko": "P2P 연결중...",
       "de": "P2P-Verbindung ...",
@@ -16407,6 +16407,62 @@
       "pt-BR": "Fechar visualização lado a lado",
       "tr": "Yan yana görünümü kapat",
       "he": "סגירת התצוגה זה לצד זה"
+    },
+    "关闭服务器中继": {
+      "zh-Hans": "关闭服务器中继",
+      "en": "Disable server relay",
+      "ru": "Отключить ретрансляцию",
+      "zh-Hant": "關閉伺服器中繼",
+      "ja": "サーバー中継を無効化",
+      "ko": "서버 중계 끄기",
+      "de": "Server-Relay deaktivieren",
+      "fr": "Désactiver le relais serveur",
+      "es": "Desactivar el relé del servidor",
+      "pt-BR": "Desativar retransmissão pelo servidor",
+      "tr": "Sunucu aktarmasını kapat",
+      "he": "השבתת ממסר שרת"
+    },
+    "对新连接生效。允许中继时，找到可用的直连线路便会自动切换。": {
+      "zh-Hans": "对新连接生效。允许中继时，找到可用的直连线路便会自动切换。",
+      "en": "Applies to new connections. With relay enabled, YunDesk can switch to a direct connection when available.",
+      "ru": "Применяется к новым подключениям. При включённой ретрансляции YunDesk автоматически перейдёт на доступное прямое соединение.",
+      "zh-Hant": "對新連線生效。允許中繼時，找到可用的直連路徑便會自動切換。",
+      "ja": "新しい接続に適用されます。中継が有効な場合、利用可能になれば直接接続に切り替わります。",
+      "ko": "새 연결에 적용됩니다. 중계가 켜져 있으면 직접 연결이 가능할 때 자동으로 전환합니다.",
+      "de": "Gilt für neue Verbindungen. Bei aktiviertem Relay wechselt YunDesk auf eine verfügbare Direktverbindung.",
+      "fr": "S’applique aux nouvelles connexions. Si le relais est activé, YunDesk peut basculer vers une connexion directe disponible.",
+      "es": "Se aplica a las conexiones nuevas. Con el relé activado, YunDesk puede cambiar a conexión directa si está disponible.",
+      "pt-BR": "Vale para novas conexões. Com a retransmissão ativada, o YunDesk pode mudar para a conexão direta quando disponível.",
+      "tr": "Yeni bağlantılara uygulanır. Aktarma açıkken, kullanılabilir olduğunda doğrudan bağlantıya geçilir.",
+      "he": "חל על חיבורים חדשים. כשהממסר פעיל, YunDesk יכול לעבור לחיבור ישיר כשהוא זמין."
+    },
+    "局域网连接": {
+      "zh-Hans": "局域网连接",
+      "en": "Local network",
+      "ru": "Локальная сеть",
+      "zh-Hant": "區域網路連線",
+      "ja": "ローカルネットワーク",
+      "ko": "로컬 네트워크",
+      "de": "Lokales Netzwerk",
+      "fr": "Réseau local",
+      "es": "Red local",
+      "pt-BR": "Rede local",
+      "tr": "Yerel ağ",
+      "he": "רשת מקומית"
+    },
+    "重试直连": {
+      "zh-Hans": "重试直连",
+      "en": "Retry direct",
+      "ru": "Повторить прямое подключение",
+      "zh-Hant": "重試直連",
+      "ja": "直接接続を再試行",
+      "ko": "직접 연결 재시도",
+      "de": "Direkt erneut verbinden",
+      "fr": "Réessayer en direct",
+      "es": "Reintentar conexión directa",
+      "pt-BR": "Tentar conexão direta",
+      "tr": "Doğrudan bağlantıyı yeniden dene",
+      "he": "ניסיון חוזר לחיבור ישיר"
     }
   },
   "desktop": {
@@ -17743,7 +17799,11 @@
       "代理地址无效。请输入网络管理员提供的 HTTP 代理，例如 proxy.example:8080。",
       "左右并排显示",
       "无法并排显示此屏幕。",
-      "关闭并排显示"
+      "关闭并排显示",
+      "关闭服务器中继",
+      "对新连接生效。允许中继时，找到可用的直连线路便会自动切换。",
+      "局域网连接",
+      "重试直连"
     ],
     "android": [
       "实体按键替代",

@@ -71,7 +71,7 @@ Compared to upstream `kunkundi/crossdesk`, YunDesk adds focused workflow enhance
 curl -fsSL https://raw.githubusercontent.com/AiyaFun/yundesk-public/main/deploy/install-yundesk-server.sh | sudo bash -s -- <YOUR_VPS_IP>
 ```
 
-### Option 2: Paste into Your AI Assistant (Claude Code / Antigravity / Cursor / Codex) — Full Server + Desktop & Mobile Setup
+### Option 2: Paste into Your AI Assistant (Claude Code / Antigravity / Qiao / Codex) — Full Server + Desktop & Mobile Setup
 ````markdown
 Help me deploy my private YunDesk server on my Linux VPS (`root@<YOUR_VPS_IP>`) AND install YunDesk on my desktop & mobile devices:
 

@@ -32,6 +32,17 @@ enum VideoSettingsTests {
         expect(state.begin(first) == nil, "Old hosts cannot receive live settings")
         state.setSupported(true)
 
+        if test == "recommended" {
+            expect(RemoteVideoSettings.recommendation(longEdge: 1280) == 0, "720p screen recommends low")
+            expect(RemoteVideoSettings.recommendation(longEdge: 1920) == 1, "1080p screen recommends medium")
+            let recommended = RemoteVideoSettings.recommendation(longEdge: 2560)
+            expect(RemoteVideoSettingsState(recommended: recommended).selection.quality == 2,
+                   "High-resolution screen recommends high")
+            expect(RemoteVideoSettingsState(recommended: recommended, savedQuality: 0).selection.quality == 0,
+                   "An explicit choice overrides the recommendation")
+            return
+        }
+
         if test == "invalid" {
             for quality in -1...3 {
                 for frameRate in [0, 24, 30, 60, 120] {
@@ -109,6 +120,9 @@ enum VideoSettingsTests {
         cls.binary = root / "video-settings-tests"
         subprocess.run(["xcrun", "swiftc", str(source), str(harness),
                         "-o", str(cls.binary)], check=True, capture_output=True, text=True)
+
+    def test_quality_recommendation_preserves_saved_choice(self):
+        self.run_case("recommended")
 
     def test_protocol_values(self):
         self.run_case("invalid")

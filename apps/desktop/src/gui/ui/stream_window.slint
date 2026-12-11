@@ -96,6 +96,8 @@ export global StreamStrings {
     in-out property <string> stats-video-latency: "Video latency";
     in-out property <string> stats-connection-latency: "Connection RTT";
     in-out property <string> stats-connection-mode: "Mode";
+    in-out property <string> retry-direct: "Retry direct connection";
+    in-out property <string> reconnect: "Reconnect";
     in-out property <string> stats-local-endpoint: "Local endpoint";
     in-out property <string> stats-remote-endpoint: "Remote endpoint";
     in-out property <string> stats-encoder: "Remote encoder";
@@ -778,6 +780,7 @@ export component StreamWindow inherits Window {
     in property <string> stats-video-latency: "—";
     in property <string> stats-connection-latency: "—";
     in property <string> stats-connection-mode: "";
+    in property <bool> can-retry-direct: false;
     in property <string> stats-local-endpoint;
     in property <string> stats-remote-endpoint;
     in property <string> stats-encoder: "—";
@@ -2284,7 +2287,8 @@ export component StreamWindow inherits Window {
                     // Keep the hover target alive when the periodic report changes a value.
                     private property <[string]> metric-values: [
                         root.stats-fps, root.stats-resolution, root.stats-video-latency,
-                        root.stats-connection-latency, root.stats-connection-mode,
+                        root.stats-connection-latency,
+                        root.can-retry-direct ? (root.stats-connection-mode + " · " + StreamStrings.retry-direct) : root.stats-connection-mode,
                         root.stats-encryption-enabled ? StreamStrings.stats-encryption-enabled
                             : StreamStrings.stats-encryption-disabled,
                     ];
@@ -2326,21 +2330,33 @@ export component StreamWindow inherits Window {
                                 : max(0px, parent.width - metric-label.width - 6px);
                             x: parent.width - self.width; y: 2px; height: 16px;
                             border-radius: 4px;
-                            background: index == 4 ? #edf3fc : index == 5
-                                ? (root.stats-encryption-enabled ? #eaf6ee : #fff3e3) : transparent;
+                            background: index == 4
+                                ? (root.can-retry-direct
+                                    ? (mode-hover.pressed ? #fde68a : mode-hover.has-hover ? #fef3c7 : #fffbeb)
+                                    : #edf3fc)
+                                : index == 5
+                                    ? (root.stats-encryption-enabled ? #eaf6ee : #fff3e3) : transparent;
                             Text {
                                 x: parent.badge-padding; y: 0px; height: parent.height;
                                 width: max(0px, parent.width - parent.badge-padding * 2 - parent.icon-width);
                                 text: reading;
-                                color: index == 4 ? #275188 : index == 5
-                                    ? (root.stats-encryption-enabled ? #18794e : #946015) : #253247;
+                                color: index == 4
+                                    ? (root.can-retry-direct ? #b45309 : #275188)
+                                    : index == 5
+                                        ? (root.stats-encryption-enabled ? #18794e : #946015) : #253247;
                                 font-size: (index == 4 || index == 5) ? ImGuiFontStyle.small : ImGuiFontStyle.body;
                                 font-weight: 600; horizontal-alignment: right;
                                 vertical-alignment: center; overflow: elide;
                             }
                             mode-hover := TouchArea {
-                                enabled: index == 4 && root.stats-local-endpoint != "" && root.stats-remote-endpoint != "";
-                                mouse-cursor: default;
+                                enabled: index == 4 && (root.can-retry-direct || (root.stats-local-endpoint != "" && root.stats-remote-endpoint != ""));
+                                mouse-cursor: root.can-retry-direct ? MouseCursor.pointer : MouseCursor.default;
+                                clicked => {
+                                    if index == 4 && root.can-retry-direct {
+                                        root.close-control-menus();
+                                        root.reconnect-session();
+                                    }
+                                }
                             }
                             if index == 5 && root.stats-encryption-enabled: Text {
                                 x: parent.width - parent.badge-padding - 10px; y: 2px;
@@ -2448,7 +2464,7 @@ export component StreamWindow inherits Window {
                             : confirm-reconnect-touch.has-hover ? #2563eb : #3b82f6;
                         border-radius: UiRadius.control;
                         Text {
-                            text: "重连";
+                            text: StreamStrings.reconnect;
                             color: white; font-size: ImGuiFontStyle.body;
                             horizontal-alignment: center; vertical-alignment: center;
                         }
@@ -2977,14 +2993,17 @@ export component StreamWindow inherits Window {
                         }
                         Rectangle {
                             height: 26px;
-                            width: 54px;
+                            width: reconnect-pill-label.preferred-width + 20px;
                             y: 5px;
                             border-radius: 13px;
-                            background: reconnect-pill-touch.pressed ? #bfdbfe
-                                : reconnect-pill-touch.has-hover ? #dbeafe : #eff6ff;
-                            Text {
-                                text: "↻ 重连";
-                                color: #1d4ed8;
+                            background: root.can-retry-direct
+                                ? (reconnect-pill-touch.pressed ? #fde68a
+                                    : reconnect-pill-touch.has-hover ? #fef3c7 : #fffbeb)
+                                : (reconnect-pill-touch.pressed ? #bfdbfe
+                                    : reconnect-pill-touch.has-hover ? #dbeafe : #eff6ff);
+                            reconnect-pill-label := Text {
+                                text: root.can-retry-direct ? StreamStrings.retry-direct : StreamStrings.reconnect;
+                                color: root.can-retry-direct ? #b45309 : #1d4ed8;
                                 font-size: 12px;
                                 font-weight: 600;
                                 horizontal-alignment: center;

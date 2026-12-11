@@ -173,6 +173,8 @@ export global UiStrings {
     in-out property <string> pause-video-when-minimized: "Pause video when minimized";
     in-out property <string> pause-video-when-minimized-hint: "Pause video reception when the control window is minimized to reduce local decoding resource usage.";
     in-out property <string> force-relay: "Force relay";
+    in-out property <string> disable-relay: "Disable server relay";
+    in-out property <string> disable-relay-hint: "Applies to new connections. With relay enabled, YunDesk can switch to a direct connection when available.";
     in-out property <string> signaling-proxy-label: "HTTP proxy";
     in-out property <string> signaling-proxy-hint: "proxy:8080 (leave blank for direct access)";
     in-out property <string> self-hosted: "Self-hosted server";
@@ -944,6 +946,13 @@ export component MainWindow inherits Window {
     in-out property <bool> lan-listen-all-draft: true;
     in property <string> settings-save-error;
     in-out property <bool> force-relay-enabled: false;
+    in-out property <bool> disable-relay-enabled: false;
+    changed force-relay-enabled => {
+        if root.force-relay-enabled { root.disable-relay-enabled = false; }
+    }
+    changed disable-relay-enabled => {
+        if root.disable-relay-enabled { root.force-relay-enabled = false; }
+    }
     in-out property <bool> self-hosted-enabled: false;
     in-out property <bool> autostart-enabled: false;
     in property <bool> autostart-available: true;
@@ -3535,6 +3544,17 @@ export component MainWindow inherits Window {
                                 }
                             }
                         }
+                        if !root.ip-only-draft: SettingsGroup {
+                            title: GalleryStrings.texts[116];
+                            rows: 1;
+                            SettingsHintToggleRow {
+                                label: UiStrings.disable-relay; divider: false;
+                                checked <=> root.disable-relay-enabled;
+                                hover-changed(show, px, py) => {
+                                    root.update-toggle-hint(UiStrings.disable-relay-hint, show, px, py);
+                                }
+                            }
+                        }
                         SettingsGroup {
                             title: GalleryStrings.texts[115];
                             rows: root.show-advanced-settings ? (4 + (root.auto-virtual-display-available ? 1 : 0)) : 1;
@@ -3642,7 +3662,7 @@ export component MainWindow inherits Window {
                         if root.show-advanced-settings: SettingsGroup {
                             title: GalleryStrings.texts[116];
                             rows: 3 + (proxy-row.stacked ? 1 : 0);
-                            SettingsToggleRow { label: UiStrings.force-relay; checked <=> root.force-relay-enabled; enabled: !root.settings-session-active; }
+                            SettingsToggleRow { label: UiStrings.force-relay; checked <=> root.force-relay-enabled; enabled: !root.ip-only-draft; }
                             SettingsToggleRow {
                                 label: UiStrings.self-hosted;
                                 label-reserve: self-host-edit.width + 84px;

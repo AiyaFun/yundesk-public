@@ -8,6 +8,7 @@
 #include "display_resolution_mac.h"
 #include "rd_log.h"
 
+#include <algorithm>
 #include <vector>
 
 // Look up the classes at runtime so a macOS change cannot prevent app launch.
@@ -38,9 +39,11 @@ namespace {
 
 constexpr uint32_t kVendor = 0x4352;
 constexpr uint32_t kProduct = 1;
-constexpr uint32_t kMaxDisplayWidth = 3840;
+constexpr uint32_t kHeadlessSerial = 1;
+constexpr uint32_t kPrivacySerial = 2;
+constexpr uint32_t kMaxDisplayDimension = 3840;
 
-CDVirtualDisplay* CreateDisplay(unsigned serial = 1) {
+CDVirtualDisplay* CreateDisplay(uint32_t serial = kHeadlessSerial) {
   Class descriptor_class = NSClassFromString(@"CGVirtualDisplayDescriptor");
   Class mode_class = NSClassFromString(@"CGVirtualDisplayMode");
   Class settings_class = NSClassFromString(@"CGVirtualDisplaySettings");
@@ -48,11 +51,14 @@ CDVirtualDisplay* CreateDisplay(unsigned serial = 1) {
   if (!descriptor_class || !mode_class || !settings_class || !display_class)
     return nil;
 
+  // The privacy display has its own identity and keeps its landscape mode list.
+  const bool supports_portrait = serial == kHeadlessSerial;
   @try {
     CDVirtualDisplayDescriptor* descriptor = [[descriptor_class alloc] init];
     descriptor.name = @(kCrossDeskVirtualDisplayName);
-    descriptor.maxPixelsWide = kMaxDisplayWidth;
-    descriptor.maxPixelsHigh = kMaxDisplayWidth * 9 / 16;
+    descriptor.maxPixelsWide = kMaxDisplayDimension;
+    descriptor.maxPixelsHigh = supports_portrait ? kMaxDisplayDimension
+                                                : kMaxDisplayDimension * 9 / 16;
     descriptor.sizeInMillimeters = CGSizeMake(509, 286);
     // Stable identity, distinct from standalone Snug screens.
     descriptor.vendorID = kVendor;
@@ -64,22 +70,43 @@ CDVirtualDisplay* CreateDisplay(unsigned serial = 1) {
     if (!screen) return nil;
     CDVirtualDisplaySettings* settings = [[settings_class alloc] init];
     settings.hiDPI = NO;
-    NSMutableArray* modes = [NSMutableArray array];
-    NSMutableArray* standardModes = [NSMutableArray array];
-    // Keep 1080p60 first as the preferred mode.
-    for (NSUInteger width : {1920u, kMaxDisplayWidth, 2560u, 1600u, 1280u}) {
-      for (int refresh : {60, 120, 144}) {
-        CDVirtualDisplayMode* mode = [(CDVirtualDisplayMode*)[mode_class alloc]
-            initWithWidth:width height:width * 9 / 16 refreshRate:refresh];
-        if (mode) {
-          [modes addObject:mode];
-          if (refresh == 60) [standardModes addObject:mode];
+    NSMutableArray* landscape_modes = [NSMutableArray array];
+    NSMutableArray* standard_landscape_modes = [NSMutableArray array];
+    const auto add_modes = [&](NSMutableArray* modes, NSMutableArray* standard_modes,
+                               bool portrait) {
+      for (NSUInteger width : {1920u, kMaxDisplayDimension, 2560u, 1600u, 1280u}) {
+        const NSUInteger height = width * 9 / 16;
+        for (int refresh : {60, 120, 144}) {
+          CDVirtualDisplayMode* mode = [(CDVirtualDisplayMode*)[mode_class alloc]
+              initWithWidth:portrait ? height : width height:portrait ? width : height
+              refreshRate:refresh];
+          if (mode) {
+            [modes addObject:mode];
+            if (refresh == 60) [standard_modes addObject:mode];
+          }
         }
       }
+    };
+    // Keep 1080p60 first as the preferred mode. Register both orientations on
+    // the same display so ScreenCaptureKit can keep its selected display ID.
+    add_modes(landscape_modes, standard_landscape_modes, false);
+    if (supports_portrait) {
+      @try {
+        NSMutableArray* portrait_modes = [NSMutableArray array];
+        NSMutableArray* standard_portrait_modes = [NSMutableArray array];
+        add_modes(portrait_modes, standard_portrait_modes, true);
+        settings.modes = [landscape_modes arrayByAddingObjectsFromArray:portrait_modes];
+        if ([screen applySettings:settings]) return screen;
+        settings.modes = [standard_landscape_modes
+            arrayByAddingObjectsFromArray:standard_portrait_modes];
+        if ([screen applySettings:settings]) return screen;
+      } @catch (NSException* exception) {
+        LOG_WARN("macOS virtual display portrait modes failed: {}", exception.name.UTF8String);
+      }
     }
-    settings.modes = modes;
+    settings.modes = landscape_modes;
     if ([screen applySettings:settings]) return screen;
-    settings.modes = standardModes;
+    settings.modes = standard_landscape_modes;
     return [screen applySettings:settings] ? screen : nil;
   } @catch (NSException* exception) {
     LOG_WARN("macOS virtual display API failed: {}", exception.name.UTF8String);
@@ -97,7 +124,7 @@ bool IsSystemPlaceholder(CGDirectDisplayID id) {
 }  // namespace
 
 CFTypeRef CreateMacPrivacyVirtualDisplay(CGDirectDisplayID& id) {
-  auto* screen = CreateDisplay(2);
+  auto* screen = CreateDisplay(kPrivacySerial);
   if (!screen) return nullptr;
   id = screen.displayID;
   return CFBridgingRetain(screen);
@@ -107,7 +134,7 @@ MacHeadlessDisplay::~MacHeadlessDisplay() { Release(); }
 
 const char* MacHeadlessDisplay::NameFor(CGDirectDisplayID id) {
   return CGDisplayVendorNumber(id) == kVendor && CGDisplayModelNumber(id) == kProduct &&
-         CGDisplaySerialNumber(id) == 1 ? kCrossDeskVirtualDisplayName : nullptr;
+         CGDisplaySerialNumber(id) == kHeadlessSerial ? kCrossDeskVirtualDisplayName : nullptr;
 }
 
 void MacHeadlessDisplay::Release() {
