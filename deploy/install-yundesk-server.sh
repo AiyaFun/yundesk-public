@@ -30,7 +30,8 @@ DEBIAN_FRONTEND=noninteractive apt-get install -y -qq coturn openssl curl ca-cer
 
 echo "==> Downloading YunDesk server binary..."
 mkdir -p /opt/yundesk /etc/yundesk /var/lib/yundesk
-curl -fsSL "https://github.com/AiyaFun/yundesk-public/releases/latest/download/yundesk-server-linux-amd64.tar.gz" \
+# Client and server releases are published independently.
+curl -fsSL "https://github.com/AiyaFun/yundesk-public/releases/download/v2.0.12/yundesk-server-linux-amd64.tar.gz" \
   | tar -xz -C /opt/yundesk
 chmod +x /opt/yundesk/yundesk_server /opt/yundesk/generate_certs.sh
 
