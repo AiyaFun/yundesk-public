@@ -49,8 +49,14 @@ Massive respect and heartfelt thanks to [@kunkundi](https://github.com/kunkundi)
 
 Compared to upstream `kunkundi/crossdesk`, YunDesk adds focused workflow enhancements and bug fixes for daily multi-device remote work:
 
+> **New in 2.2.7** — Manage server relay under **Settings → General → Network**. The session shows whether it is using the local network, a direct connection, or a relay.
+
 | Area | What YunDesk Changed / Optimized |
 | :--- | :--- |
+| **Connection type and relay** | Disable server relay for new sessions. When both peers support it, a relayed session can switch automatically to an available direct connection. |
+| **Headless Mac portrait mode** | The automatic virtual display can switch between landscape and portrait and keeps its refresh rate when available. macOS determines the available modes. |
+| **Original-resolution remote view** | Standalone sessions request the original resolution. High-resolution phones recommend High quality by default. |
+| **Drag-and-drop file transfer** | Drop files onto the remote screen. If YunDesk cannot detect a target folder at the drop point, it uses the remote receive folder. |
 | **🎙️ Direct Voice & IME Input + Custom Hardware Hotkey** | Replaced manual copy/paste with a sleek **Apple HUD dark frosted-glass floating capsule** on macOS (`v2.2.5`, vertically centered text & `Esc` keycap). Committed Chinese IME / voice dictation auto-streams directly into the remote focused text box after `220ms` (no "Send" button click required). Supports `Option` (one-shot speak & auto-close) and a **native AppKit `CGKeyCode` hardware shortcut recorder** in Settings so you can bind any conflict-free hotkey. Android adds an inline `"直发"` IME/voice draft bar inside the keyboard toolbar. |
 | **📱 Remote Portrait Persistence** | Disconnecting or logging out no longer forcibly resets a remote Mac back to landscape. Both Desktop and Android remember your last per-device portrait/landscape choice and automatically restore it on reconnect. |
 | **🖥️ 50/50 Dual-Screen Split View & Pointer Alignment** | View and interact with two remote monitors side-by-side inside a single session window (8 ms mouse hover coalescing + pre-scaled rendering). Fixed Slint default horizontal centering that caused a 25% right pointer offset in the left split pane. |
