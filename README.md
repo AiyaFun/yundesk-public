@@ -62,6 +62,8 @@ Massive respect and heartfelt thanks to [@kunkundi](https://github.com/kunkundi)
 
 Compared to upstream `kunkundi/crossdesk`, YunDesk adds focused workflow enhancements and bug fixes for daily multi-device remote work:
 
+> **New in 2.2.8** · The macOS watchdog can restart a stalled interface after 30 seconds. Drag the remote toolbar on mobile. See [watchdog design and setup](docs/YUNDESK-WATCHDOG.md).
+
 > **New in 2.2.7** — Manage server relay under **Settings → General → Network**. The session shows whether it is using the local network, a direct connection, or a relay.
 
 | Area | What YunDesk Changed / Optimized |
@@ -91,6 +93,8 @@ curl -fsSL https://raw.githubusercontent.com/AiyaFun/yundesk-public/main/deploy/
 ```
 
 ### Option 2: Paste into Your AI Assistant (Claude Code / Antigravity / Qiao / Codex) — Full Server + Desktop & Mobile Setup
+
+The installer supports Debian or Ubuntu on amd64 with systemd. The [Qiao deployment guide](docs/YUNDESK-AI-DEPLOY.md) includes a copyable prompt and platform-specific download checks.
 ````markdown
 Help me deploy my private YunDesk server on my Linux VPS (`root@<YOUR_VPS_IP>`) AND install YunDesk on my desktop & mobile devices:
 
@@ -131,9 +135,9 @@ This public repository contains **zero hardcoded personal servers, keys, or secr
    grep -rl "your-server.example.com" apps/ | xargs sed -i 's/your-server.example.com/YOUR_SERVER_IP/g'
    ```
 4. **Build clients**:
-   - **macOS (`arm64`)**: `xmake f -p macosx -a arm64 -m release --CROSSDESK_VERSION=2.2.7 --target_minver=14.0 -y && xmake build crossdesk && ./apps/desktop/scripts/macos/pkg_arm64.sh 2.2.7`
-   - **Windows (`x64`)**: `xmake f -p windows -a x64 -m release --CROSSDESK_VERSION=2.2.7 --CROSSDESK_PORTABLE=false --USE_CUDA=false -y && xmake b -y crossdesk && ./apps/desktop/scripts/windows/pkg.ps1 -Version 2.2.7 -Arch x64`
-   - **Android (`arm64`)**: `cd apps/android && ./gradlew --no-daemon :app:assembleRelease -PcrossdeskVersionName=2.2.7 -PcrossdeskVersionCode=20207 && ./gradlew --stop`
+   - **macOS (`arm64`)**: `xmake f -p macosx -a arm64 -m release --CROSSDESK_VERSION=2.2.8 --target_minver=14.0 -y && xmake build crossdesk && ./apps/desktop/scripts/macos/pkg_arm64.sh 2.2.8`
+   - **Windows (`x64`)**: `xmake f -p windows -a x64 -m release --CROSSDESK_VERSION=2.2.8 --CROSSDESK_PORTABLE=false --USE_CUDA=false -y && xmake b -y crossdesk && ./apps/desktop/scripts/windows/pkg.ps1 -Version 2.2.8 -Arch x64`
+   - **Android (`arm64`)**: `cd apps/android && ./gradlew --no-daemon :app:assembleRelease -PcrossdeskVersionName=2.2.8 -PcrossdeskVersionCode=20208 && ./gradlew --stop`
    - **iOS**: Open `apps/ios/CrossDeskMobile.xcodeproj` in Xcode.
 
 ---

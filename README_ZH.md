@@ -63,6 +63,8 @@
 
 在保留上游 `MiniRTC` 核心与跨平台架构的基础上，YunDesk 针对高频远程办公痛点做了以下实用增强与修复：
 
+> **2.2.8 新增** · macOS 界面连续 30 秒无响应可由看门狗自动重启，手机远控快捷栏可拖动。详见 [看门狗机制与启用方法](docs/YUNDESK-WATCHDOG.md)。
+
 > **2.2.7 新增** — 在「设置 → 常规 → 网络连接」管理服务器中继。远控窗口显示当前线路，便于判断是局域网连接、直连还是中继。
 
 | 模块 | 相对原版 CrossDesk 的优化与修改内容 |
@@ -84,7 +86,7 @@
 
 ## 🤖 一键 / AI 自建私有服务端 + 桌面端/移动端全套安装指引
 
-> **重要说明**：YunDesk **不提供任何公共/共享中转服务器**，所有安装包默认不绑定任何云节点。请先在自己的 Linux 云服务器（任意 1核1G / 2核2G Debian / Ubuntu 轻量服务器即可）部署私有服务端，再把客户端装到电脑和手机上，在 **设置 → 服务器** 填入 `<你的服务器IP>` 与端口 `9099` 即可使用！
+> **重要说明**：YunDesk **不提供任何公共/共享中转服务器**，所有安装包默认不绑定任何云节点。请先在自己的 Debian / Ubuntu amd64 云服务器（需使用 systemd）部署私有服务端，再把客户端装到电脑和手机上，在客户端的服务器设置填入 `<你的服务器IP>` 与端口 `9099` 即可使用！
 
 ### 方式一：服务器一行命令直接装（Debian / Ubuntu `amd64`，原生 systemd，免 Docker）
 ```bash
@@ -92,6 +94,8 @@ curl -fsSL https://raw.githubusercontent.com/AiyaFun/yundesk-public/main/deploy/
 ```
 
 ### 方式二：直接复制发给 AI 助手（Claude Code / Antigravity / Qiao / Codex）全自动部署 + 安装桌面端与移动端
+
+支持 Debian / Ubuntu amd64 + systemd。可直接使用 [Qiao 一键部署指南](docs/YUNDESK-AI-DEPLOY.md) 中的提示词，并按平台检查可下载的安装包。
 ````markdown
 请帮我在 Linux 云服务器（`root@<你的服务器公网IP>`）上部署私有 YunDesk 服务端，并指导/帮我把 YunDesk 客户端安装到桌面端和移动端：
 
@@ -132,9 +136,9 @@ curl -fsSL https://raw.githubusercontent.com/AiyaFun/yundesk-public/main/deploy/
    grep -rl "your-server.example.com" apps/ | xargs sed -i 's/your-server.example.com/你的服务器IP或域名/g'
    ```
 4. **编译客户端**：
-   - **macOS (`arm64`)**：`xmake f -p macosx -a arm64 -m release --CROSSDESK_VERSION=2.2.7 --target_minver=14.0 -y && xmake build crossdesk && ./apps/desktop/scripts/macos/pkg_arm64.sh 2.2.7`
-   - **Windows (`x64`)**：`xmake f -p windows -a x64 -m release --CROSSDESK_VERSION=2.2.7 --CROSSDESK_PORTABLE=false --USE_CUDA=false -y && xmake b -y crossdesk && ./apps/desktop/scripts/windows/pkg.ps1 -Version 2.2.7 -Arch x64`
-   - **Android (`arm64`)**：`cd apps/android && ./gradlew --no-daemon :app:assembleRelease -PcrossdeskVersionName=2.2.7 -PcrossdeskVersionCode=20207 && ./gradlew --stop`
+   - **macOS (`arm64`)**：`xmake f -p macosx -a arm64 -m release --CROSSDESK_VERSION=2.2.8 --target_minver=14.0 -y && xmake build crossdesk && ./apps/desktop/scripts/macos/pkg_arm64.sh 2.2.8`
+   - **Windows (`x64`)**：`xmake f -p windows -a x64 -m release --CROSSDESK_VERSION=2.2.8 --CROSSDESK_PORTABLE=false --USE_CUDA=false -y && xmake b -y crossdesk && ./apps/desktop/scripts/windows/pkg.ps1 -Version 2.2.8 -Arch x64`
+   - **Android (`arm64`)**：`cd apps/android && ./gradlew --no-daemon :app:assembleRelease -PcrossdeskVersionName=2.2.8 -PcrossdeskVersionCode=20208 && ./gradlew --stop`
    - **iOS**：用 Xcode 打开 `apps/ios/CrossDeskMobile.xcodeproj` 编译。
 
 ---
