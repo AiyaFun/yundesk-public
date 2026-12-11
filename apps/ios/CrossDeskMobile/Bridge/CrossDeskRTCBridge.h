@@ -114,6 +114,10 @@ typedef struct {
 - (void)rtcBridge:(CrossDeskRTCBridge *)bridge
     didFailDisplayResolutionRequest:(uint32_t)requestID;
 - (void)rtcBridge:(CrossDeskRTCBridge *)bridge
+    didReceiveDisplayOrientation:(NSInteger)orientation
+                        displayID:(NSInteger)displayID
+                         accepted:(BOOL)accepted;
+- (void)rtcBridge:(CrossDeskRTCBridge *)bridge
     didReceiveAnnouncementMessage:(NSData *)message;
 - (void)rtcBridge:(CrossDeskRTCBridge *)bridge
     didFailAnnouncementRequest:(NSString *)requestID;
@@ -227,7 +231,7 @@ typedef struct {
 - (void)sendText:(NSString *)text;
 - (void)sendCommittedText:(NSString *)text;
 - (void)switchToDisplay:(NSInteger)displayIndex;
-- (void)setRemoteDisplayOrientation:(NSInteger)displayIndex portrait:(BOOL)portrait;
+- (void)toggleRemoteDisplayOrientation:(NSInteger)displayIndex;
 - (void)setAudioEnabled:(BOOL)enabled;
 - (void)sendClipboardText:(NSString *)text;
 - (void)sendFileAtURL:(NSURL *)fileURL;

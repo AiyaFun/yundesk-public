@@ -4,22 +4,27 @@
 #import <CoreFoundation/CoreFoundation.h>
 
 #include <fcntl.h>
+#include <libproc.h>
 #include <mach-o/dyld.h>
+#include <os/log.h>
 #include <poll.h>
+#include <pthread.h>
 #include <signal.h>
 #include <spawn.h>
 #include <sys/event.h>
 #include <sys/socket.h>
+#include <sys/un.h>
 #include <sys/wait.h>
+#include <time.h>
 #include <unistd.h>
 
-#include <atomic>
+#include <algorithm>
 #include <cerrno>
 #include <chrono>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
-#include <memory>
-#include <thread>
+#include <exception>
 
 extern char** environ;
 
@@ -29,6 +34,47 @@ namespace {
 constexpr int kControlSocket = 3;
 constexpr int kStartupTimeoutMs = 3000;
 constexpr int kPollIntervalMs = 100;
+constexpr std::uint64_t kSecond = 1000000000;
+constexpr std::uint64_t kHeartbeatTimeout = 30 * kSecond;
+constexpr std::uint64_t kRestartWindow = 5 * 60 * kSecond;
+constexpr std::size_t kRestartLimit = 3;
+constexpr char kRestartHistory[] = "YUNDESK_MAC_DAEMON_RESTART_HISTORY";
+
+std::uint64_t AwakeTime() {
+  return clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
+}
+
+class RestartBudget {
+ public:
+  explicit RestartBudget(const char* history) {
+    while (*history && restarts_.size() < kRestartLimit) {
+      char* end = nullptr;
+      const auto stamp = std::strtoull(history, &end, 10);
+      if (end == history || (*end != ',' && *end != '\0')) break;
+      restarts_.push_back(stamp);
+      history = *end ? end + 1 : end;
+    }
+  }
+
+  bool Available() {
+    const auto now = clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW);
+    restarts_.erase(std::remove_if(restarts_.begin(), restarts_.end(),
+        [now](auto stamp) { return stamp > now || now - stamp >= kRestartWindow; }),
+        restarts_.end());
+    return restarts_.size() < kRestartLimit;
+  }
+
+  bool Record() {
+    if (!Available()) return false;
+    restarts_.push_back(clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW));
+    std::string history;
+    for (auto stamp : restarts_) history += std::to_string(stamp) + ',';
+    return setenv(kRestartHistory, history.c_str(), 1) == 0;
+  }
+
+ private:
+  std::vector<std::uint64_t> restarts_;
+};
 
 struct Descriptor {
   int value = -1;
@@ -54,10 +100,10 @@ bool ConfigureSocket(int socket) {
                     sizeof(enabled)) == 0;
 }
 
-bool Send(int socket, char command) {
+bool Send(int socket, char command, int flags = 0) {
   ssize_t count;
   do {
-    count = send(socket, &command, 1, 0);
+    count = send(socket, &command, 1, flags);
   } while (count < 0 && errno == EINTR);
   return count == 1;
 }
@@ -94,14 +140,28 @@ class LoginSession {
     // Only logout/poweroff ends monitoring; sleep, lock and user switching do
     // not end the login session.
     center_ = NSWorkspace.sharedWorkspace.notificationCenter;
-    const auto ending = ending_;
-    observer_ = [center_ addObserverForName:NSWorkspaceWillPowerOffNotification
-                                  object:nil queue:nil
-                              usingBlock:^(NSNotification*) {
-      ending->store(true);
+    const auto state = state_;
+    power_off_ = [center_ addObserverForName:NSWorkspaceWillPowerOffNotification
+                                   object:nil queue:nil
+                               usingBlock:^(NSNotification*) {
+      state->ending.store(true);
+    }];
+    sleep_ = [center_ addObserverForName:NSWorkspaceWillSleepNotification
+                                object:nil queue:nil
+                            usingBlock:^(NSNotification*) {
+      state->resume_at.store(UINT64_MAX);
+    }];
+    wake_ = [center_ addObserverForName:NSWorkspaceDidWakeNotification
+                               object:nil queue:nil
+                           usingBlock:^(NSNotification*) {
+      state->resume_at.store(AwakeTime() + kHeartbeatTimeout);
     }];
   }
-  ~LoginSession() { if (observer_) [center_ removeObserver:observer_]; }
+  ~LoginSession() {
+    if (power_off_) [center_ removeObserver:power_off_];
+    if (sleep_) [center_ removeObserver:sleep_];
+    if (wake_) [center_ removeObserver:wake_];
+  }
 
   bool Alive() {
     // The watcher has no GUI event loop. Deliver workspace notifications even
@@ -109,18 +169,35 @@ class LoginSession {
     @autoreleasepool {
       while (CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0, true) ==
              kCFRunLoopRunHandledSource) {}
-      return observer_ != nil && !ending_->load();
+      return power_off_ && sleep_ && wake_ && !state_->ending.load();
     }
   }
 
+  bool Awake() const { return AwakeTime() >= state_->resume_at.load(); }
+
  private:
-  std::shared_ptr<std::atomic<bool>> ending_ =
-      std::make_shared<std::atomic<bool>>(false);
+  struct State {
+    std::atomic<bool> ending{false};
+    std::atomic<std::uint64_t> resume_at{0};
+  };
+  std::shared_ptr<State> state_ = std::make_shared<State>();
   NSNotificationCenter* center_ = nil;
-  id observer_ = nil;
+  id power_off_ = nil;
+  id sleep_ = nil;
+  id wake_ = nil;
 };
 
-int Watch(int argc, char* argv[]) {
+bool CanRecover(const char* executable, MacMaintenanceCheck maintenance_check) {
+  try {
+    return !maintenance_check || !maintenance_check(executable);
+  } catch (const std::exception& error) {
+    std::fprintf(stderr, "YunDesk watchdog could not check update maintenance: %s\n",
+                 error.what());
+    return false;
+  }
+}
+
+int Watch(int argc, char* argv[], MacMaintenanceCheck maintenance_check) {
   Descriptor control{kControlSocket};
   int type = 0;
   socklen_t size = sizeof(type);
@@ -132,6 +209,14 @@ int Watch(int argc, char* argv[]) {
       type != SOCK_STREAM || getpeereid(control.value, &user, &group) != 0 ||
       user != geteuid() || !ConfigureSocket(control.value)) return 1;
 
+  pid_t peer = 0;
+  size = sizeof(peer);
+  char owner_path[PROC_PIDPATHINFO_MAXSIZE]{};
+  const auto executable = ExecutablePath();
+  if (getsockopt(control.value, SOL_LOCAL, LOCAL_PEERPID, &peer, &size) != 0 ||
+      peer != owner || proc_pidpath(owner, owner_path, sizeof(owner_path)) <= 0 ||
+      owner_path != executable || argv[0] != executable) return 1;
+
   Descriptor events{kqueue()};
   struct kevent change{};
   EV_SET(&change, owner, EVFILT_PROC, EV_ADD | EV_ONESHOT, NOTE_EXIT, 0, nullptr);
@@ -139,25 +224,62 @@ int Watch(int argc, char* argv[]) {
       kevent(events.value, &change, 1, nullptr, 0, nullptr) != 0) return 1;
 
   LoginSession session;
+  RestartBudget budget(argv[2]);
   if (!session.Alive() || !Send(control.value, 'R')) return 1;
   bool armed = false;
+  std::uint64_t heartbeat = 0;
+  auto last_poll = AwakeTime();
+  auto last_continuous = clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW);
   for (;;) {
     if (!session.Alive()) return 0;
     pollfd fd{control.value, POLLIN, 0};
     const int ready = poll(&fd, 1, kPollIntervalMs);
     if (ready < 0 && errno == EINTR) continue;
     if (ready < 0) return 1;
-    if (ready == 0) continue;
-    char command = 0;
-    const auto count = recv(control.value, &command, 1, 0);
+    const auto now = AwakeTime();
+    const auto continuous = clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW);
+    const auto awake_elapsed = now - last_poll;
+    // Ignore time during sleep and scheduling gaps even if the workspace
+    // notification is delivered late.
+    if (heartbeat && (!session.Awake() || awake_elapsed > 2 * kSecond ||
+        continuous - last_continuous > awake_elapsed + kSecond)) {
+      heartbeat = now;
+    }
+    last_poll = now;
+    last_continuous = continuous;
+    if (ready == 0) {
+      if (heartbeat && now - heartbeat >= kHeartbeatTimeout) {
+        heartbeat = now;
+        if (getppid() == owner && budget.Available() && session.Alive() &&
+            session.Awake() && CanRecover(argv[0], maintenance_check)) {
+          // The authorized GUI endpoint rechecks its heartbeat before it exits.
+          // No signal is sent to the GUI PID, which could have been reused.
+          if (Send(control.value, 'K', MSG_DONTWAIT)) {
+            os_log_error(OS_LOG_DEFAULT,
+                         "YunDesk watchdog requested recovery after 30 seconds without a GUI heartbeat");
+          }
+        }
+      }
+      continue;
+    }
+    char commands[256];
+    const auto count = recv(control.value, commands, sizeof(commands), 0);
     if (count < 0 && errno == EINTR) continue;
     if (count == 0 || (count < 0 && errno == ECONNRESET)) break;
     if (count < 0) return 1;
-    if (command == 'S') return 0;
-    if (command != 'A' || armed) return 1;
-    armed = true;
-    // Drain a queued stop even if the GUI disappears before receiving this.
-    Send(control.value, 'A');
+    for (ssize_t i = 0; i < count; ++i) {
+      const char command = commands[i];
+      if (command == 'S') return 0;
+      if (command == 'A' && !armed) {
+        armed = true;
+        // Drain a queued stop even if the GUI disappears before receiving this.
+        Send(control.value, 'A');
+      } else if (command == 'H' && armed) {
+        heartbeat = now;
+      } else {
+        return 1;
+      }
+    }
   }
   if (!armed) return 0;
 
@@ -177,17 +299,57 @@ int Watch(int argc, char* argv[]) {
   do {
     if (!session.Alive()) return 0;
     std::this_thread::sleep_for(std::chrono::milliseconds(kPollIntervalMs));
-  } while (std::chrono::steady_clock::now() < restart_at);
-  if (!session.Alive()) return 0;
+  } while (!session.Awake() || std::chrono::steady_clock::now() < restart_at);
+  if (!session.Alive() || !CanRecover(argv[0], maintenance_check)) return 0;
+  if (!budget.Record()) {
+    os_log_error(OS_LOG_DEFAULT,
+                 "YunDesk watchdog did not restart: restart limit reached or unavailable");
+    return 0;
+  }
 
   std::vector<char*> arguments{argv[0]};
-  for (int i = 2; i < argc; ++i) arguments.push_back(argv[i]);
+  for (int i = 3; i < argc; ++i) arguments.push_back(argv[i]);
   arguments.push_back(nullptr);
   execv(argv[0], arguments.data());
   return 1;
 }
 
 }  // namespace
+
+struct MacRuntimeDaemon::GuiHeartbeat {
+  explicit GuiHeartbeat(MacRuntimeDaemon& daemon) {
+    CFRunLoopTimerContext context{0, &daemon, nullptr, nullptr, nullptr};
+    timer = CFRunLoopTimerCreate(nullptr, CFAbsoluteTimeGetCurrent(), 1.0, 0, 0,
+        [](CFRunLoopTimerRef, void* info) {
+          static_cast<MacRuntimeDaemon*>(info)->SendHeartbeat();
+        }, &context);
+    if (timer) {
+      auto loop = CFRunLoopGetMain();
+      CFRunLoopAddTimer(loop, timer, kCFRunLoopCommonModes);
+      CFRunLoopAddTimer(loop, timer, (__bridge CFStringRef)NSEventTrackingRunLoopMode);
+      CFRunLoopAddTimer(loop, timer, (__bridge CFStringRef)NSModalPanelRunLoopMode);
+    }
+    auto* owner = &daemon;
+    will_terminate = [NSNotificationCenter.defaultCenter
+        addObserverForName:NSApplicationWillTerminateNotification
+                    object:nil queue:nil usingBlock:^(NSNotification*) {
+      owner->Shutdown();
+    }];
+  }
+
+  ~GuiHeartbeat() {
+    if (timer) {
+      CFRunLoopTimerInvalidate(timer);
+      CFRelease(timer);
+    }
+    if (will_terminate) [NSNotificationCenter.defaultCenter removeObserver:will_terminate];
+  }
+
+  CFRunLoopTimerRef timer = nullptr;
+  id will_terminate = nil;
+};
+
+MacRuntimeDaemon::MacRuntimeDaemon() = default;
 
 MacRuntimeDaemon& MacRuntimeDaemon::Instance() {
   static MacRuntimeDaemon daemon;
@@ -201,10 +363,14 @@ void MacRuntimeDaemon::Initialize(int argc, char* argv[]) {
   Stop();
   initialized_ = true;
   arguments_.clear();
+  const char* inherited_history = std::getenv(kRestartHistory);
+  const std::string history = inherited_history ? inherited_history : "";
+  if (inherited_history) unsetenv(kRestartHistory);
   const auto executable = ExecutablePath();
   if (executable.empty()) return;
   arguments_.push_back(executable);
   arguments_.emplace_back(kMacDaemonArgument);
+  arguments_.push_back(history);
   for (int i = 1; i < argc; ++i) arguments_.emplace_back(argv[i]);
 }
 
@@ -299,35 +465,73 @@ bool MacRuntimeDaemon::SetEnabled(bool enabled, std::string& error) {
     Stop();
     return false;
   }
+  try {
+    recovery_listener_ = std::thread(&MacRuntimeDaemon::ListenForRecovery, this, socket_);
+  } catch (const std::exception& exception) {
+    error = exception.what();
+    Stop();
+    return false;
+  }
   return true;
 }
 
-void MacRuntimeDaemon::Stop() {
-  if (socket_ >= 0) {
-    Send(socket_, 'S');
-    close(socket_);
-    socket_ = -1;
+void MacRuntimeDaemon::StartGuiHeartbeat() {
+  if (pthread_main_np() && !heartbeat_)
+    heartbeat_ = std::make_unique<GuiHeartbeat>(*this);
+}
+
+void MacRuntimeDaemon::SendHeartbeat() {
+  std::unique_lock<std::mutex> lock(mutex_, std::try_to_lock);
+  if (!lock || socket_ < 0) return;
+  auto previous = last_heartbeat_.load();
+  if (previous == UINT64_MAX) return;
+  if (!last_heartbeat_.compare_exchange_strong(previous, AwakeTime())) return;
+  Send(socket_, 'H', MSG_DONTWAIT);
+}
+
+void MacRuntimeDaemon::ListenForRecovery(int socket) {
+  for (;;) {
+    char command = 0;
+    const auto count = recv(socket, &command, 1, 0);
+    if (count < 0 && errno == EINTR) continue;
+    if (count != 1 || command != 'K') return;
+    auto last = last_heartbeat_.load();
+    if (last && last != UINT64_MAX && AwakeTime() - last >= kHeartbeatTimeout &&
+        last_heartbeat_.compare_exchange_strong(last, UINT64_MAX)) {
+      // This socket came from our own posix_spawn handshake. Only this process
+      // exits, even if the watcher or the GUI is concurrent with PID reuse.
+      _exit(1);
+    }
   }
-  Reap(child_);
+}
+
+void MacRuntimeDaemon::Stop(bool restart) {
+  last_heartbeat_.store(0);
+  if (socket_ >= 0) {
+    if (!restart) Send(socket_, 'S', MSG_DONTWAIT);
+    shutdown(socket_, SHUT_RD);
+    if (recovery_listener_.joinable()) recovery_listener_.join();
+  }
+  // Keep the write end open until a disarmed watcher is reaped. If the stop
+  // message could not be queued, it must not mistake EOF for a crash.
+  if (!restart) Reap(child_);
+  if (socket_ >= 0) close(socket_);
+  socket_ = -1;
   child_ = -1;
 }
 
 void MacRuntimeDaemon::Shutdown(bool restart) {
   std::lock_guard<std::mutex> lock(mutex_);
-  if (!restart) {
-    Stop();
-  } else {
-    if (socket_ >= 0) close(socket_);
-    socket_ = -1;
-    child_ = -1;
-  }
+  initialized_ = false;
+  Stop(restart);
+  heartbeat_.reset();
 }
 
-int RunMacRuntimeDaemon(int argc, char* argv[]) {
-  if (argc < 2 || std::strcmp(argv[1], kMacDaemonArgument) != 0 ||
+int RunMacRuntimeDaemon(int argc, char* argv[], MacMaintenanceCheck maintenance_check) {
+  if (argc < 3 || std::strcmp(argv[1], kMacDaemonArgument) != 0 ||
       argv[0][0] != '/') return 1;
   @autoreleasepool {
-    return Watch(argc, argv);
+    return Watch(argc, argv, maintenance_check);
   }
 }
 

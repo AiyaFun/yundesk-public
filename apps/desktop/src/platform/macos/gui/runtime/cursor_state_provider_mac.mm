@@ -6,8 +6,11 @@
 
 #import <AppKit/AppKit.h>
 #import <CoreGraphics/CGRemoteOperation.h>
+#import <dispatch/dispatch.h>
 
+#include <chrono>
 #include <cmath>
+#include <mutex>
 #include <cstdint>
 #include <vector>
 
@@ -81,11 +84,12 @@ double MacCursorBackingScale(const std::vector<DisplayInfo>& displays, int index
   if (index < 0 || index >= int(displays.size())) return 0;
   const auto id = reinterpret_cast<uintptr_t>(displays[index].handle);
   if (id == 0) return 0;
-  for (NSScreen* screen in NSScreen.screens) {
-    NSNumber* number = screen.deviceDescription[@"NSScreenNumber"];
-    if (number.unsignedIntValue == id) return screen.backingScaleFactor;
-  }
-  return 0;
+  CGDisplayModeRef mode = CGDisplayCopyDisplayMode(static_cast<CGDirectDisplayID>(id));
+  if (!mode) return 0;
+  const auto width = CGDisplayModeGetWidth(mode);
+  const auto pixels = CGDisplayModeGetPixelWidth(mode);
+  CGDisplayModeRelease(mode);
+  return width ? static_cast<double>(pixels) / width : 0;
 }
 
 std::shared_ptr<const CapturedCursorImage> ReadMacCursorImage(NSCursor* cursor, double scale) {
@@ -245,9 +249,8 @@ std::vector<KnownCursor> BuildKnownCursors() {
 
 RemoteCursorShape ShapeFromMacCursor(const CursorFingerprint& fingerprint) {
 
-  // Sampling begins from the UI tick, after AppKit has initialized its cursor
-  // catalog. Cache those fingerprints because only the current cursor needs
-  // to be decoded on subsequent frames.
+  // Cache the catalog on the sampling queue so only the current cursor
+  // needs to be decoded on subsequent frames.
   static const std::vector<KnownCursor> known_cursors = BuildKnownCursors();
   for (const KnownCursor& known : known_cursors) {
     if (SameCursor(fingerprint, known.fingerprint)) return known.shape;
@@ -258,20 +261,33 @@ RemoteCursorShape ShapeFromMacCursor(const CursorFingerprint& fingerprint) {
 }  // namespace
 
 struct CursorStateProvider::Impl {
-  CursorFingerprint fingerprint;
-  std::shared_ptr<const CapturedCursorImage> bitmap;
+  using Clock = std::chrono::steady_clock;
+  struct Snapshot {
+    std::vector<DisplayInfo> displays;
+    int preferred_display = -1;
+    CursorState state{};
+    std::shared_ptr<const CapturedCursorImage> bitmap;
+    Clock::time_point requested_at{};
+  };
+
+  void Capture(Snapshot& snapshot, bool needs_bitmap);
+
+  std::mutex mutex;
+  Snapshot latest;
+  bool in_flight = false;
+  CursorFingerprint cached_fingerprint;
+  std::shared_ptr<const CapturedCursorImage> cached_bitmap;
   bool has_fingerprint = false;
   double scale = 0;
 };
 
-CursorStateProvider::CursorStateProvider() : impl_(std::make_unique<Impl>()) {}
+CursorStateProvider::CursorStateProvider() : impl_(std::make_shared<Impl>()) {}
 CursorStateProvider::~CursorStateProvider() = default;
 
-bool CursorStateProvider::Sample(const std::vector<DisplayInfo>& displays,
-                                 int preferred_display, CursorState* state,
-                                 std::shared_ptr<const CapturedCursorImage>* bitmap) {
-  if (bitmap) bitmap->reset();
-  if (!state) return false;
+void CursorStateProvider::Impl::Capture(Snapshot& snapshot, bool needs_bitmap) {
+  const auto& displays = snapshot.displays;
+  auto* state = &snapshot.state;
+  const int preferred_display = snapshot.preferred_display;
 
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wdeprecated-declarations"
@@ -305,17 +321,52 @@ bool CursorStateProvider::Sample(const std::vector<DisplayInfo>& displays,
     }
     CFRelease(event);
   }
-  if (bitmap && has_fingerprint) {
-    const double scale = MacCursorBackingScale(displays, state->display_id);
-    if (!impl_->has_fingerprint || !SameCursor(fingerprint, impl_->fingerprint) ||
-        scale != impl_->scale) {
-      impl_->fingerprint = fingerprint;
-      impl_->has_fingerprint = true;
-      impl_->scale = scale;
-      impl_->bitmap = ReadMacCursorImage(cursor, scale);
+  if (needs_bitmap && has_fingerprint) {
+    const double backing_scale = MacCursorBackingScale(displays, state->display_id);
+    if (!this->has_fingerprint || !SameCursor(fingerprint, cached_fingerprint) ||
+        backing_scale != scale) {
+      cached_fingerprint = fingerprint;
+      this->has_fingerprint = true;
+      scale = backing_scale;
+      cached_bitmap = ReadMacCursorImage(cursor, backing_scale);
     }
-    *bitmap = impl_->bitmap;
+    snapshot.bitmap = cached_bitmap;
   }
+}
+
+bool CursorStateProvider::Sample(const std::vector<DisplayInfo>& displays,
+                                 int preferred_display, CursorState* state,
+                                 std::shared_ptr<const CapturedCursorImage>* bitmap) {
+  if (bitmap) bitmap->reset();
+  if (!state) return false;
+
+  const auto now = Impl::Clock::now();
+  const auto impl = impl_;
+  std::lock_guard lock(impl->mutex);
+  const auto& latest = impl->latest;
+  const bool same_display = latest.displays == displays &&
+                            latest.preferred_display == preferred_display;
+  const auto age = now - latest.requested_at;
+  const bool fresh = same_display && age < std::chrono::milliseconds(500);
+  if (!impl->in_flight && (!same_display || age >= std::chrono::milliseconds(16))) {
+    impl->in_flight = true;
+    const auto next = Impl::Snapshot{displays, preferred_display, {}, {}, now};
+    const bool needs_bitmap = bitmap != nullptr;
+    // The WindowServer can delay a synchronous cursor query. Keep at most one
+    // outstanding read, and let the UI use a recent sample while it runs.
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INTERACTIVE, 0), ^{
+      @autoreleasepool {
+        auto captured = next;
+        impl->Capture(captured, needs_bitmap);
+        std::lock_guard publish(impl->mutex);
+        impl->latest = std::move(captured);
+        impl->in_flight = false;
+      }
+    });
+  }
+  if (!fresh) return false;
+  *state = latest.state;
+  if (bitmap) *bitmap = latest.bitmap;
   return true;
 }
 

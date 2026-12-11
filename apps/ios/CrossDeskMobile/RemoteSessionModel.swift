@@ -973,6 +973,8 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     }
 
     private func resetRemoteHostInfo() {
+        remoteFramePortrait = nil
+        setRemoteMacPortrait(false)
         remoteServiceAvailable = false
         remoteVersionCheckTask?.cancel()
         remoteVersionCheckTask = nil
@@ -1296,15 +1298,45 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
         }
     }
 
-    @Published var remoteMacPortrait = false
+    @Published private(set) var remoteMacPortrait = false
+    private var remoteFramePortrait: Bool?
+
     func toggleRemoteMacPortrait() {
-        remoteMacPortrait.toggle()
-        bridge.setRemoteDisplayOrientation(selectedDisplay, portrait: remoteMacPortrait)
+        guard hasNetworkConsent, isConnected, !viewOnly else { return }
+        bridge.toggleRemoteDisplayOrientation(selectedDisplay)
+    }
+
+    private func setRemoteMacPortrait(_ portrait: Bool) {
+        if remoteMacPortrait != portrait { remoteMacPortrait = portrait }
+    }
+
+    private func syncRemoteOrientationFromDisplay() {
+        guard remoteFramePortrait == nil, displaySizes.indices.contains(selectedDisplay) else { return }
+        let size = displaySizes[selectedDisplay]
+        if size.width > 0, size.height > 0 {
+            setRemoteMacPortrait(size.height > size.width)
+        }
+    }
+
+    func rtcBridge(_ bridge: CrossDeskRTCBridge,
+                   didReceiveDisplayOrientation orientation: Int,
+                   displayID: Int,
+                   accepted: Bool) {
+        guard hasNetworkConsent, isConnected, !viewOnly, displayID == selectedDisplay else { return }
+        if accepted {
+            setRemoteMacPortrait(orientation == 90 || orientation == 270)
+        } else {
+            controlStatus = NSLocalizedString("指令发送失败，请重试", comment: "")
+        }
     }
 
     func selectDisplay(_ index: Int) {
         guard displays.indices.contains(index) else { return }
-        selectedDisplay = index
+        if selectedDisplay != index {
+            selectedDisplay = index
+            remoteFramePortrait = nil
+            syncRemoteOrientationFromDisplay()
+        }
         networkStatistics.resetVideo()
         resetRemoteCursorState()
         frameCount = 0
@@ -1772,6 +1804,13 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
             return
         }
         cancelVideoRecovery()
+        if width > 0, height > 0 {
+            let portrait = height > width
+            if remoteFramePortrait != portrait {
+                remoteFramePortrait = portrait
+                setRemoteMacPortrait(portrait)
+            }
+        }
         // Buffer and encoded dimensions must be one observable value. Adaptive
         // resolution changes must never expose a new frame with the previous
         // frame's geometry to SwiftUI.
@@ -1819,7 +1858,12 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
         if !names.isEmpty {
             displays = names
             displaySizes = remoteDisplaySizes.map(\.cgSizeValue)
-            selectedDisplay = min(selectedDisplay, names.count - 1)
+            let display = min(selectedDisplay, names.count - 1)
+            if selectedDisplay != display {
+                selectedDisplay = display
+                remoteFramePortrait = nil
+            }
+            syncRemoteOrientationFromDisplay()
             bridge.switch(toDisplay: selectedDisplay)
         }
     }

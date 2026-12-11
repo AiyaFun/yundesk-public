@@ -21,6 +21,7 @@ final class BackgroundSession implements NativeSession.Listener {
     RemoteVideoSettings videoSettings;
     RemoteDisplayResolutions displayResolutions=new RemoteDisplayResolutions();
     int signalState, selectedDisplay, width, height;
+    int videoDisplayId = -1;
     boolean muted, remoteServiceAvailable, background, ended;
     File receivedFile;
 
@@ -76,9 +77,9 @@ final class BackgroundSession implements NativeSession.Listener {
             if (videoSettings != null) videoSettings.setSupported(info.optBoolean("supports_video_settings", false), info.optBoolean("supports_high_frame_rate", false));
         }
     }
-    @Override public void videoSize(int w, int h) {
-        width = w; height = h;
-        if (view != null) view.videoSize(w, h);
+    @Override public void videoSize(int w, int h, int displayId) {
+        width = w; height = h; videoDisplayId = displayId;
+        if (view != null) view.videoSize(w, h, displayId);
     }
     @Override public void clipboard(String text) { clipboard = text; if (view != null) view.clipboard(text); }
     @Override public void statistics(RemoteNetworkStatistics.Snapshot value) { if (view != null) view.statistics(value); }

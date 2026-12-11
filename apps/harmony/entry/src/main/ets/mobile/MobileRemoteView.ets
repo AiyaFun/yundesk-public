@@ -3,7 +3,7 @@ import { accessibility } from '@kit.AccessibilityKit';
 import { KeyCode, pointer } from '@kit.InputKit';
 import { RemoteShortcut, RemoteShortcuts } from './RemoteShortcuts';
 import { RemoteShortcutPanel, RemoteShortcutManager } from './RemoteShortcutPanel';
-import { tr } from './Localization';
+import { currentLanguage, tr } from './Localization';
 import { ResolutionMode, resolutionLabel } from './RemoteDisplayResolutions';
 import { MobileController, MobileState } from './MobileController';
 import { RemoteViewport, MouseInput, TouchInput, NativeTouchInput, TouchPoint, clamp, NetworkStatistics, Traffic, asciiKey, videoFrameRates } from './ControllerModels';
@@ -17,6 +17,7 @@ const mouseBarHeight: number = 68;
 const mousePointerLift: number = 24;
 const orbSize: number = 54;
 const orbDragThreshold: number = 10;
+const quickDockHeight: number = 40;
 @Component
 export struct MobileRemoteView {
   @ObjectLink @Watch('stateChanged') state: MobileState;
@@ -38,6 +39,9 @@ export struct MobileRemoteView {
   @State private orbDragX: number | undefined = undefined;
   @State private orbY: number = 17;
   @State private orbIdle: boolean = false;
+  @State private quickDockCollapsed: boolean = false;
+  @State private quickDockAnchor: TouchPoint = { x: 0.5, y: 1 };
+  @State private quickDockOffset: TouchPoint = { x: 0, y: 0 };
   @State @Watch('updateOrbIdleTimer') private menu: string = '';
   @State private menuHeight: number = 390;
   @State private warningHeight: number = 48;
@@ -866,6 +870,70 @@ export struct MobileRemoteView {
         .draggable(false).hitTestBehavior(HitTestMode.None).accessibilityLevel('no')
     }
   }
+  private quickDockDragLabel(): string {
+    const language = currentLanguage();
+    return language === 0 ? '拖动快捷栏' : language === 3 ? '拖動快捷列' : 'Drag to move quick controls';
+  }
+  private quickDockWidth(): number {
+    return Math.max(1, Math.min(this.quickDockCollapsed ? 82 : 420, this.viewWidth - 40));
+  }
+  private quickDockTravel(): TouchPoint {
+    return { x: Math.max(0, this.viewWidth - this.quickDockWidth() - 16),
+      y: Math.max(0, this.viewHeight - quickDockHeight - 20) };
+  }
+  private quickDockPosition(): TouchPoint {
+    const travel = this.quickDockTravel();
+    return { x: 8 + clamp(this.quickDockAnchor.x * travel.x + this.quickDockOffset.x, 0, travel.x),
+      y: 10 + clamp(this.quickDockAnchor.y * travel.y + this.quickDockOffset.y, 0, travel.y) };
+  }
+  private finishQuickDockDrag(event: GestureEvent): void {
+    const travel = this.quickDockTravel();
+    this.quickDockAnchor = {
+      x: travel.x > 0 ? clamp(this.quickDockAnchor.x + event.offsetX / travel.x, 0, 1) : this.quickDockAnchor.x,
+      y: travel.y > 0 ? clamp(this.quickDockAnchor.y + event.offsetY / travel.y, 0, 1) : this.quickDockAnchor.y
+    };
+    this.quickDockOffset = { x: 0, y: 0 };
+  }
+  @Builder
+  QuickDockButton(label: string, active: boolean, action: () => void, accessibleLabel: string = label) {
+    Button(label, { type: ButtonType.Normal }).height(30).padding({ left: 9, right: 9 }).fontSize(12)
+      .fontColor(active ? Color.White : '#0F172A').backgroundColor(active ? '#2563EB' : '#F1F5F9')
+      .borderRadius(15).accessibilityText(accessibleLabel).onClick(action)
+  }
+  @Builder
+  QuickDock() {
+    Row({ space: 4 }) {
+      Text('⠿').width(30).height(32).fontSize(18).fontColor('#0F172A').textAlign(TextAlign.Center)
+        .accessibilityText(this.quickDockDragLabel()).accessibilityLevel('yes')
+        .gesture(PanGesture({ distance: 4 }).onActionUpdate((event: GestureEvent) => {
+          this.quickDockOffset = { x: event.offsetX, y: event.offsetY };
+        }).onActionEnd((event: GestureEvent) => this.finishQuickDockDrag(event))
+          .onActionCancel(() => { this.quickDockOffset = { x: 0, y: 0 }; }))
+      if (this.quickDockCollapsed) {
+        this.QuickDockButton('▴', false, () => { this.quickDockCollapsed = false; }, tr('返回控制栏'))
+      } else {
+        Scroll() {
+          Row({ space: 4 }) {
+            if (!this.state.viewOnly) {
+              this.QuickDockButton(tr('键盘'), false, () => this.action(0))
+              this.QuickDockButton(tr('虚拟鼠标'), this.state.virtualMouseVisible, () => this.action(2))
+              this.QuickDockButton(tr('剪贴板'), false, () => this.action(9))
+            }
+            this.QuickDockButton(tr('显示器'), false, () => this.action(3))
+            if (this.state.orientationAvailable) {
+              this.QuickDockButton(this.orientationLabel(), false, () => this.action(14))
+            }
+            this.QuickDockButton(tr('仅观看'), this.state.viewOnly, () => this.action(13))
+            this.QuickDockButton(tr('更多操作'), false, () => { this.menu = 'controls'; })
+          }.height(32)
+        }.scrollable(ScrollDirection.Horizontal).layoutWeight(1).scrollBar(BarState.Off)
+        this.QuickDockButton('▾', false, () => { this.quickDockCollapsed = true; })
+      }
+    }.width(this.quickDockWidth()).height(quickDockHeight).padding({ left: 5, right: 5 })
+      .backgroundColor('#ECFFFFFF').borderRadius(20).border({ width: 1, color: '#260F172A' })
+      .shadow({ radius: 8, color: '#24000000', offsetY: 3 })
+      .position(this.quickDockPosition()).hitTestBehavior(HitTestMode.Block)
+  }
   @Builder
   PrivacyWarning() {
     Row() {
@@ -929,6 +997,9 @@ export struct MobileRemoteView {
       if (this.menu) { Column() {}.width('100%').height('100%').onClick(() => this.menu = '') }
       if (this.keyboard) { this.Keyboard() }
       if (this.showMouseBar()) { this.MouseBar() }
+      if (this.state.ready && !this.keyboard && !this.menu && !this.gameActive && !this.state.modal && !this.shortcutManager) {
+        this.QuickDock()
+      }
       if (this.menu) { this.Menu() }
       Stack() {
         Stack() {
@@ -949,7 +1020,10 @@ export struct MobileRemoteView {
     }.width('100%').height('100%').backgroundColor(Color.Black).clip(true)
       .onVisibleAreaChange([0], (visible: boolean) => {
         this.orbViewVisible = visible;
-        if (!visible) { this.orbHovered = false; this.finishOrbTouch(); }
+        if (!visible) {
+          this.orbHovered = false; this.finishOrbTouch();
+          this.quickDockOffset = { x: 0, y: 0 };
+        }
         else this.updateOrbIdleTimer();
       })
       .onAreaChange((_old: Area, next: Area) => {

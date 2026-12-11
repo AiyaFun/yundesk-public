@@ -1172,13 +1172,14 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
   [self requestKeyFrame];
 }
 
-- (void)setRemoteDisplayOrientation:(NSInteger)displayIndex portrait:(BOOL)portrait {
+- (void)toggleRemoteDisplayOrientation:(NSInteger)displayIndex {
   if (displayIndex < 0 || displayIndex >= 8) return;
-  const std::string payload = nlohmann::json{
-      {"type", "yundesk_display_orientation"},
-      {"display_id", static_cast<int>(displayIndex)},
-      {"mode", portrait ? "portrait" : "landscape"}}.dump();
-  [self sendMessage:payload reliable:YES stream:kControlStream];
+  NSDictionary *message = @{@"type": @"yundesk_display_orientation",
+                            @"display_id": @(displayIndex), @"mode": @"toggle"};
+  NSData *payload = [NSJSONSerialization dataWithJSONObject:message options:0 error:nullptr];
+  if (payload.length == 0) return;
+  const std::string bytes(static_cast<const char *>(payload.bytes), payload.length);
+  [self sendMessage:bytes reliable:YES stream:kControlStream];
 }
 
 - (void)setAudioEnabled:(BOOL)enabled {
@@ -2072,8 +2073,38 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
       });
       return;
     }
+    const std::string bytes(data, size);
     RemoteAction action{};
-    if (!action.from_json(std::string(data, size))) return;
+    if (!action.from_json(bytes)) {
+      if (size > 1024 || bytes.find("\"yundesk_display_orientation_status\"") == std::string::npos) return;
+      NSData *payload = [NSData dataWithBytes:data length:size];
+      id decoded = [NSJSONSerialization JSONObjectWithData:payload options:0 error:nullptr];
+      if (![decoded isKindOfClass:NSDictionary.class]) return;
+      NSDictionary *status = decoded;
+      if (![@"yundesk_display_orientation_status" isEqual:status[@"type"]]) return;
+      NSNumber *display = status[@"display_id"];
+      NSNumber *orientation = status[@"orientation"];
+      NSNumber *accepted = status[@"accepted"];
+      if (![display isKindOfClass:NSNumber.class] ||
+          CFGetTypeID((__bridge CFTypeRef)display) != CFNumberGetTypeID() ||
+          CFNumberIsFloatType((__bridge CFNumberRef)display) ||
+          display.doubleValue < 0 || display.doubleValue >= 8 ||
+          ![orientation isKindOfClass:NSNumber.class] ||
+          CFGetTypeID((__bridge CFTypeRef)orientation) != CFNumberGetTypeID() ||
+          CFNumberIsFloatType((__bridge CFNumberRef)orientation) ||
+          ![accepted isKindOfClass:NSNumber.class] ||
+          CFGetTypeID((__bridge CFTypeRef)accepted) != CFBooleanGetTypeID()) return;
+      const double angle = orientation.doubleValue;
+      if (angle != 0 && angle != 90 && angle != 180 && angle != 270) return;
+      DispatchMain(^{
+        if (![self isControllerGenerationActive:generation]) return;
+        id<CrossDeskRTCBridgeDelegate> delegate = self.delegate;
+        if ([delegate respondsToSelector:@selector(rtcBridge:didReceiveDisplayOrientation:displayID:accepted:)])
+          [delegate rtcBridge:self didReceiveDisplayOrientation:orientation.integerValue
+                     displayID:display.integerValue accepted:accepted.boolValue];
+      });
+      return;
+    }
     if (action.type == ControlType::video_codec_status) {
       NSString *encoder = [NSString stringWithUTF8String:action.vcs.encoder];
       DispatchMain(^{

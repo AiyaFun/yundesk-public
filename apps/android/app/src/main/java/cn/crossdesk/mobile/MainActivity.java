@@ -725,15 +725,48 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         pictureInPicture.connected();updatePictureInPicture();
         syncKeyboardCapture();
     }
-    private boolean remoteMacPortrait = false;
+    private boolean remoteMacPortrait;
+    private Boolean remoteFramePortrait;
+    private int videoDisplayId = -1;
+
     private void toggleRemoteMacPortrait() {
-        if (!ready || session == null) return;
-        remoteMacPortrait = !remoteMacPortrait;
-        if (sessionDefaults != null) {
-            sessionDefaults.edit().putBoolean("remoteMacPortrait", remoteMacPortrait).apply();
+        if (!ready || session == null || session.isViewOnly()) return;
+        session.toggleRemoteDisplayOrientation(selectedDisplay);
+    }
+
+    private void setRemoteMacPortrait(boolean portrait) {
+        if (remoteMacPortrait == portrait) return;
+        remoteMacPortrait = portrait;
+        if (controls != null) controls.refreshQuickDock();
+    }
+
+    private void syncRemoteOrientationFromDisplay() {
+        if (remoteFramePortrait != null) return;
+        RemoteDisplayResolutions.Display display = displayResolutions.display(selectedDisplay);
+        if (display != null) {
+            setRemoteMacPortrait(display.current.height > display.current.width);
+            return;
         }
-        session.remoteDisplayOrientation(selectedDisplay, remoteMacPortrait);
-        toast(remoteMacPortrait ? "已请求远端 Mac 旋转为竖屏 90°" : "已请求远端 Mac 恢复横屏");
+        JSONObject geometry = displays.optJSONObject(selectedDisplay);
+        if (geometry != null) {
+            int width = geometry.optInt("right") - geometry.optInt("left");
+            int height = geometry.optInt("bottom") - geometry.optInt("top");
+            if (width > 0 && height > 0) setRemoteMacPortrait(height > width);
+        }
+    }
+
+    private void receiveRemoteOrientation(JSONObject message) {
+        if (!ready || session == null || session.isViewOnly() ||
+                !Integer.valueOf(selectedDisplay).equals(message.opt("display_id")) ||
+                !(message.opt("orientation") instanceof Integer) ||
+                !(message.opt("accepted") instanceof Boolean)) return;
+        int orientation = message.optInt("orientation", -1);
+        if (orientation != 0 && orientation != 90 && orientation != 180 && orientation != 270) return;
+        if (message.optBoolean("accepted")) {
+            setRemoteMacPortrait(orientation == 90 || orientation == 270);
+        } else {
+            toast(L10n.tr("指令发送失败，请重试"));
+        }
     }
     private String unlockKey() {
         return "unlock:" + serverKey() + ":" + connectedRemote;
@@ -795,6 +828,8 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     private void confirmDisconnect(){disconnectDialog=new AlertDialog.Builder(this).setTitle(L10n.tr("断开远程连接？")).setMessage(L10n.tr("断开后将返回首页")).setNegativeButton(L10n.tr("取消"),null).setPositiveButton(L10n.tr("断开连接"),(d,w)->end("")).show();}
     private void end(String reason){
         remoteMacPortrait = false;
+        remoteFramePortrait = null;
+        videoDisplayId = -1;
         releaseKeys();
         dismissPrivacyUnlockDialog();
         if(backgroundSession!=null){BackgroundSession retained=backgroundSession;backgroundSession=null;retained.detach(this);retained.finish(reason);}
@@ -1237,13 +1272,27 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         if(count==1){toast(L10n.tr("当前远端仅检测到 1 块屏幕"));return;}
         if(count==2&&session!=null){
             int next=(selectedDisplay+1)%2;
-            if(video!=null)video.resetViewport();
-            selectedDisplay=next;updateCursorDesktopSize();session.control(4,next);
-            if(controls!=null){controls.displayResolutions(displayResolutions,selectedDisplay);controls.resetVideoStatistics();}
+            switchRemoteDisplay(next);
             toast(L10n.format("已切换至屏幕 {0}",next+1));
             return;
         }
-        String[] labels=new String[count];for(int i=0;i<count;i++){JSONObject display=displays.optJSONObject(i);labels[i]=(i+1)+" · "+(display==null?L10n.tr("显示器"):display.optString("name",L10n.tr("显示器")));}new AlertDialog.Builder(this).setTitle(L10n.tr("显示器")).setItems(labels,(d,w)->{if(session!=null){if(w!=selectedDisplay&&video!=null)video.resetViewport();selectedDisplay=w;updateCursorDesktopSize();session.control(4,w);if(controls!=null)controls.displayResolutions(displayResolutions,selectedDisplay);if(controls!=null)controls.resetVideoStatistics();}}).show();
+        String[] labels=new String[count];for(int i=0;i<count;i++){JSONObject display=displays.optJSONObject(i);labels[i]=(i+1)+" · "+(display==null?L10n.tr("显示器"):display.optString("name",L10n.tr("显示器")));}new AlertDialog.Builder(this).setTitle(L10n.tr("显示器")).setItems(labels,(d,w)->switchRemoteDisplay(w)).show();
+    }
+
+    private void switchRemoteDisplay(int displayId) {
+        if (session == null) return;
+        if (displayId != selectedDisplay) {
+            if (video != null) video.resetViewport();
+            selectedDisplay = displayId;
+            remoteFramePortrait = null;
+            syncRemoteOrientationFromDisplay();
+        }
+        updateCursorDesktopSize();
+        session.control(4, displayId);
+        if (controls != null) {
+            controls.displayResolutions(displayResolutions, selectedDisplay);
+            controls.resetVideoStatistics();
+        }
     }
     private void secureAttention(){
         if(!ready||session==null||!hostPlatform.equals("windows"))return;
@@ -1530,12 +1579,8 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         if(!canUsePictureInPicture())prepareBackgroundSession(true);
         if(videoSettings.supported&&videoSettings.requestId==0)updateVideoSettings(videoSettings.selection, 0);
         if(foreground&&preferences.getBoolean("networkConsent",false))remoteVersionCheck.connected();
-        remoteMacPortrait = sessionDefaults != null && sessionDefaults.getBoolean("remoteMacPortrait", false);
         mainHandler.postDelayed(()->{
             if(!ready||session==null||session.isViewOnly()||connectedRemote.isEmpty())return;
-            if (remoteMacPortrait) {
-                session.remoteDisplayOrientation(selectedDisplay, true);
-            }
             try{
                 String saved=new SecretStore(this).get(unlockKey());
                 if(saved!=null&&!saved.isEmpty())session.autoUnlock(saved);
@@ -1626,18 +1671,26 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     }
     @Override public void data(JSONObject message){
         if(session==null)return;
+        if ("yundesk_display_orientation_status".equals(message.opt("type"))) {
+            receiveRemoteOrientation(message);
+            return;
+        }
         if(message.optInt("type",-1)==3||message.optInt("type",-1)==16){
             RemoteDisplayResolutions.Display confirmed=displayResolutions.receive(message);
             if(confirmed!=null&&session!=null)session.rememberDisplayResolution(confirmed);
             if(!displayResolutions.pending)cancelDisplayResolutionTimeout();
             if(controls!=null)controls.displayResolutions(displayResolutions,selectedDisplay);
-            if(message.optInt("type",-1)==16)return;
+            if (message.optInt("type", -1) == 16) {
+                syncRemoteOrientationFromDisplay();
+                return;
+            }
         }
         if(message.optInt("type",-1)==5){JSONObject service=message.optJSONObject("service_status");remoteServiceAvailable=service!=null&&service.optBoolean("available",false);return;}
         if(message.optInt("type",-1)==12){if(!ready)return;videoSettings.receive(message);if(!videoSettings.pending)cancelVideoSettingsTimeout();if(controls!=null)controls.videoSettings(videoSettings);return;}
         JSONObject info=message.optJSONObject("host_info");
         if(info!=null){
             hostPlatform=info.optString("platform","");JSONArray list=info.optJSONArray("displays");if(list!=null){displays=list;updateCursorDesktopSize();}history.metadata(serverKey(),connectedRemote,info.optString("host_name"),hostPlatform);
+            syncRemoteOrientationFromDisplay();
             if(controls!=null)controls.setHostPlatform(hostPlatform);
             syncKeyboardCapture();
             if(video!=null)video.refreshCursorVisibility();
@@ -1680,7 +1733,23 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         privacyUnlockDialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(
             !session.isViewOnly() && session.privacyScreen.canLock(android.os.SystemClock.elapsedRealtime()));
     }
-    @Override public void videoSize(int width,int height){videoWidth=width;videoHeight=height;if(video!=null)video.videoSize(width,height);if(controls!=null)controls.videoSize(width,height);pictureInPicture.videoSize(width,height);updatePictureInPicture();}
+    @Override public void videoSize(int width, int height, int displayId) {
+        if (displayId != selectedDisplay) return;
+        videoDisplayId = displayId;
+        if (width > 0 && height > 0) {
+            boolean portrait = height > width;
+            if (remoteFramePortrait == null || remoteFramePortrait != portrait) {
+                remoteFramePortrait = portrait;
+                setRemoteMacPortrait(portrait);
+            }
+        }
+        videoWidth = width;
+        videoHeight = height;
+        if (video != null) video.videoSize(width, height);
+        if (controls != null) controls.videoSize(width, height);
+        pictureInPicture.videoSize(width, height);
+        updatePictureInPicture();
+    }
     @Override public void clipboard(String value){remoteClipboard=value;}
     @Override public void statistics(RemoteNetworkStatistics.Snapshot value){if(controls!=null)controls.statistics(value);if(value.fps>0)capturePreviewIfNeeded();}
     @Override public boolean onGenericMotionEvent(MotionEvent event) {
@@ -1804,7 +1873,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         retained.identity=localIdentity;retained.signalState=signalState;retained.platform=hostPlatform;retained.displays=displays;
         retained.muted=muted;retained.selectedDisplay=selectedDisplay;retained.remoteServiceAvailable=remoteServiceAvailable;
         retained.clipboard=remoteClipboard;retained.videoSettings=videoSettings;retained.displayResolutions=displayResolutions;retained.receivedFile=receivedFile;
-        retained.width=videoWidth;retained.height=videoHeight;
+        retained.width=videoWidth;retained.height=videoHeight;retained.videoDisplayId=videoDisplayId;
     }
     private boolean prepareBackgroundSession(boolean inform){
         if(!ready||session==null||session.isClosed()||isFinishing()||!hasNetworkConsent())return false;
@@ -1845,9 +1914,13 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         hostPlatform=retained.platform;displays=retained.displays;muted=retained.muted;selectedDisplay=retained.selectedDisplay;
         remoteServiceAvailable=retained.remoteServiceAvailable;remoteClipboard=retained.clipboard;receivedFile=retained.receivedFile;
         videoSettings=retained.videoSettings;displayResolutions=retained.displayResolutions;ready=true;retained.attach(this);
-        if(rebuild)sessionScreen();else updateCursorDesktopSize();
+        if (rebuild) {
+            remoteFramePortrait = null;
+            syncRemoteOrientationFromDisplay();
+            sessionScreen();
+        } else updateCursorDesktopSize();
         if(videoSettings.supported && videoSettings.requestId == 0) updateVideoSettings(videoSettings.selection, 0);
-        if(retained.width>0&&retained.height>0)videoSize(retained.width,retained.height);
+        if(retained.width>0&&retained.height>0)videoSize(retained.width,retained.height,retained.videoDisplayId);
         if(controls!=null){controls.setHostPlatform(hostPlatform);controls.setMuted(muted);controls.videoSettings(videoSettings);controls.displayResolutions(displayResolutions,selectedDisplay);controls.fileStatus(retained.fileStatus,receivedFile!=null);}
         retained.setBackground(false);signaling(signalState,localIdentity);
         return true;

@@ -1,20 +1,14 @@
 {
   "zh-CN": [
-    "常规设置新增服务器中继开关。支持的双方在中继连接后找到可用直连时会自动切换，连接状态显示为局域网连接、直连或中继。",
-    "macOS 自动虚拟屏支持横竖切换，切换时优先保留刷新率。",
-    "独立远控窗口请求原始分辨率，高分辨率手机默认推荐高画质。",
-    "把文件拖进远控画面即可发送。识别不到目标文件夹时，文件会发送到远端接收目录。"
+    "macOS 守护进程可以在界面连续 30 秒无响应后重启云桌，并限制连续重启次数。",
+    "把 macOS 的光标图像读取移到后台，减少系统读图慢时的界面卡顿。",
+    "Android、iOS 和鸿蒙远控快捷栏支持拖动。桌面、Android 和 iOS 按被控设备的实际方向切换远程横竖屏。",
+    "双方均支持新版协议时，中继连接会继续探测直连最多 60 秒。找到更优直连后沿用当前会话切换。"
   ],
   "en-US": [
-    "Disable server relay from general settings. Supported peers switch to a direct connection when available and show Local network, Direct, or Relay as the connection type.",
-    "The automatic virtual display on macOS can switch between landscape and portrait and preserves its refresh rate when supported.",
-    "Standalone sessions request the original resolution. High-resolution phones now recommend High quality by default.",
-    "Drop files onto the remote screen. When the target folder cannot be detected, files go to the remote device's receive folder."
-  ],
-  "zh-Hant": [
-    "一般設定新增伺服器中繼開關。兩端均支援時，中繼連線找到可用直連後會自動切換。",
-    "macOS 自動虛擬螢幕支援橫向與直向切換，並優先保留更新率。",
-    "獨立遠端視窗請求原始解析度，高解析度手機預設建議高畫質。",
-    "將檔案拖進遠端畫面即可傳送。無法辨識目的資料夾時，檔案會傳到遠端接收資料夾。"
+    "The macOS watchdog can restart YunDesk after 30 seconds without a UI heartbeat and limits repeated restarts.",
+    "macOS captures the cursor image in the background so slow system reads can no longer block the UI.",
+    "Drag the session toolbar on Android, iOS, and HarmonyOS. Desktop, Android, and iOS now switch the remote display based on its actual orientation.",
+    "When both peers support the new negotiation, relayed sessions keep checking for a better direct route for up to 60 seconds and can switch within the same session."
   ]
 }

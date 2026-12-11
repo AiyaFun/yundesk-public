@@ -391,7 +391,14 @@ int main(int argc, char* argv[]) {
 #ifdef __APPLE__
   if (argc >= 2 &&
       std::strcmp(argv[1], crossdesk::platform::kMacDaemonArgument) == 0) {
+#if CROSSDESK_HAS_UPDATER
+    return crossdesk::platform::RunMacRuntimeDaemon(argc, argv,
+        [](const char* executable) {
+          return crossdesk::updater::MaintenanceActive(executable);
+        });
+#else
     return crossdesk::platform::RunMacRuntimeDaemon(argc, argv);
+#endif
   }
 #endif
 #ifdef _WIN32

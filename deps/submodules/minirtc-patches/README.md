@@ -1,0 +1,11 @@
+# YunDesk MiniRTC 补丁
+
+从仓库根目录执行以下命令，再构建桌面端或移动端。该补丁的基线为 MiniRTC `52491b3677a87e548585c9d7a61ad03e9392ca44`。同一个工作树只需应用一次。
+
+```sh
+git submodule update --init --recursive
+git -C deps/submodules/minirtc apply --check ../minirtc-patches/52491b-relay-upgrade-window.patch
+git -C deps/submodules/minirtc apply ../minirtc-patches/52491b-relay-upgrade-window.patch
+```
+
+自动中继模式下，双方支持新版协商时，从首次选中中继开始最多继续探测直连 60 秒。与只支持原协商的客户端连接时沿用 30 秒。探测继续使用当前 ICE 会话和候选地址，找到更优的直连线路时切换媒体路径。探测窗口结束后，下一次连接会重新收集候选地址。

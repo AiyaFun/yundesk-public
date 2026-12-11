@@ -77,6 +77,9 @@ struct RemoteSessionView: View {
     @State private var privacyControlFrames: [CGRect] = []
     @State private var showingFileImporter = false
     @State private var quickDockCollapsed = false
+    @State private var quickDockPosition = CGPoint(x: 0.5, y: 1)
+    @State private var quickDockSize = CGSize.zero
+    @GestureState private var quickDockTranslation = CGSize.zero
     @State private var disconnectConfirmationVisible = false
     @State private var cursorPosition: CGPoint?
     @State private var statusMenuVisible = false
@@ -262,12 +265,8 @@ struct RemoteSessionView: View {
                 .zIndex(30)
 
             if session.isConnected && !keyboardInputVisible && !statusMenuVisible && !gameActive {
-                VStack {
-                    Spacer()
-                    mobileQuickActionDock
-                        .padding(.bottom, 10)
-                }
-                .zIndex(25)
+                mobileQuickActionDock
+                    .zIndex(25)
             }
 
             if session.isConnected && session.privacyScreen.unlockNotice {
@@ -326,6 +325,7 @@ struct RemoteSessionView: View {
             viewport = RemoteViewportState()
             cursorPosition = nil
             statusMenuVisible = false
+            quickDockPosition = CGPoint(x: 0.5, y: 1)
             statusOrbDockedLeading = false
             statusOrbDragTranslation = nil
             statusOrbY = 44
@@ -555,13 +555,7 @@ struct RemoteSessionView: View {
                             session: session,
                             columnCount: menuColumns,
                             gameActive: gameActive,
-                            toggleViewOnly: {
-                                mouseInput.releaseAll()
-                                keyboardInputVisible = false
-                                session.viewOnly.toggle()
-                                if session.viewOnly { statusMenuVisible = false }
-                                gameActive = !session.viewOnly && session.preferences.gameMode
-                            },
+                            toggleViewOnly: toggleViewOnly,
                             toggleGame: {
                                 mouseInput.releaseAll()
                                 keyboardInputVisible = false
@@ -670,6 +664,14 @@ struct RemoteSessionView: View {
             }
     }
 
+    private func toggleViewOnly() {
+        mouseInput.releaseAll()
+        keyboardInputVisible = false
+        session.viewOnly.toggle()
+        if session.viewOnly { statusMenuVisible = false }
+        gameActive = !session.viewOnly && session.preferences.gameMode
+    }
+
     private func isOrbDrag(_ translation: CGSize) -> Bool {
         hypot(translation.width, translation.height) >= 10
     }
@@ -740,49 +742,85 @@ struct RemoteSessionView: View {
     }
 
     private var mobileQuickActionDock: some View {
-        HStack(spacing: 6) {
-            if quickDockCollapsed {
-                quickDockButton("▴ 快捷", active: false) {
-                    withAnimation(.easeOut(duration: 0.16)) { quickDockCollapsed = false }
-                }
-            } else {
-                quickDockButton(NSLocalizedString("键盘", comment: ""), active: keyboardInputVisible) {
-                    keyboardMode = .system
-                    keyboardInputVisible.toggle()
-                }
-                quickDockButton(NSLocalizedString("鼠标", comment: ""), active: session.preferences.virtualMouseBar) {
-                    session.preferences.virtualMouseBar.toggle()
-                }
-                if session.displays.count > 1 {
-                    quickDockButton(NSLocalizedString("切屏", comment: "") + " \(session.selectedDisplay + 1)/\(session.displays.count)", active: false) {
-                        let next = (session.selectedDisplay + 1) % session.displays.count
-                        session.selectDisplay(next)
+        GeometryReader { proxy in
+            let travel = CGSize(width: max(0, proxy.size.width - quickDockSize.width - 16),
+                                height: max(0, proxy.size.height - quickDockSize.height - 20))
+            let position = quickDockLocation(translation: quickDockTranslation, travel: travel)
+            HStack(spacing: 6) {
+                Text(verbatim: "⠿")
+                    .font(.system(size: 18, weight: .semibold))
+                    .frame(width: 28, height: 28)
+                    .contentShape(Rectangle())
+                    .gesture(DragGesture(minimumDistance: 4, coordinateSpace: .global)
+                        .updating($quickDockTranslation) { value, translation, _ in
+                            translation = value.translation
+                        }
+                        .onEnded { value in
+                            quickDockPosition = quickDockLocation(translation: value.translation, travel: travel)
+                        })
+                    .accessibilityLabel(Text("拖动快捷栏"))
+
+                if quickDockCollapsed {
+                    quickDockButton("▴ 快捷", active: false) { quickDockCollapsed = false }
+                } else {
+                    ViewThatFits(in: .horizontal) {
+                        quickDockActions.fixedSize(horizontal: true, vertical: false)
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            quickDockActions
+                        }
+                        .frame(height: 28)
                     }
-                }
-                if UIDevice.current.userInterfaceIdiom == .phone {
-                    quickDockButton(session.preferences.orientationMode.title, active: false) {
-                        session.editSessionPreferences { $0.orientationMode = $0.orientationMode.next }
-                    }
-                }
-                quickDockButton(session.remoteMacPortrait ? "Mac横屏" : "Mac竖屏", active: session.remoteMacPortrait) {
-                    session.toggleRemoteMacPortrait()
-                }
-                quickDockButton(NSLocalizedString("仅观看", comment: ""), active: session.viewOnly) {
-                    session.setViewOnly(!session.viewOnly)
-                }
-                quickDockButton(NSLocalizedString("更多", comment: ""), active: statusMenuVisible) {
-                    statusMenuVisible.toggle()
-                }
-                quickDockButton("▾", active: false) {
-                    withAnimation(.easeOut(duration: 0.16)) { quickDockCollapsed = true }
+                    quickDockButton("▾", active: false) { quickDockCollapsed = true }
                 }
             }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 5)
+            .background(.ultraThinMaterial, in: Capsule())
+            .overlay(Capsule().stroke(Color.primary.opacity(0.12), lineWidth: 0.75).allowsHitTesting(false))
+            .shadow(color: .black.opacity(0.14), radius: 8, y: 3)
+            .frame(maxWidth: max(0, proxy.size.width - 40))
+            .onGeometryChange(for: CGSize.self) { $0.size } action: { quickDockSize = $0 }
+            .position(x: 8 + quickDockSize.width / 2 + position.x * travel.width,
+                      y: 10 + quickDockSize.height / 2 + position.y * travel.height)
         }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 5)
-        .background(.ultraThinMaterial, in: Capsule())
-        .overlay(Capsule().stroke(Color.primary.opacity(0.12), lineWidth: 0.75))
-        .shadow(color: .black.opacity(0.14), radius: 8, y: 3)
+    }
+
+    private func quickDockLocation(translation: CGSize, travel: CGSize) -> CGPoint {
+        CGPoint(x: travel.width > 0 ? min(1, max(0, quickDockPosition.x + translation.width / travel.width)) : quickDockPosition.x,
+                y: travel.height > 0 ? min(1, max(0, quickDockPosition.y + translation.height / travel.height)) : quickDockPosition.y)
+    }
+
+    private var quickDockActions: some View {
+        HStack(spacing: 6) {
+            quickDockButton(NSLocalizedString("键盘", comment: ""), active: keyboardInputVisible) {
+                keyboardMode = .system
+                keyboardInputVisible.toggle()
+            }
+            quickDockButton(NSLocalizedString("鼠标", comment: ""), active: session.preferences.virtualMouseVisible) {
+                mouseInput.releaseAll()
+                session.editSessionPreferences { $0.virtualMouseVisible.toggle() }
+            }
+            if session.displays.count > 1 {
+                quickDockButton(NSLocalizedString("切屏", comment: "") + " \(session.selectedDisplay + 1)/\(session.displays.count)", active: false) {
+                    let next = (session.selectedDisplay + 1) % session.displays.count
+                    session.selectDisplay(next)
+                }
+            }
+            if UIDevice.current.userInterfaceIdiom == .phone {
+                quickDockButton(session.preferences.orientationMode.title, active: false) {
+                    session.editSessionPreferences { $0.orientationMode = $0.orientationMode.next }
+                }
+            }
+            quickDockButton(session.remoteMacPortrait ? "Mac横屏" : "Mac竖屏", active: session.remoteMacPortrait) {
+                session.toggleRemoteMacPortrait()
+            }
+            quickDockButton(NSLocalizedString("仅观看", comment: ""), active: session.viewOnly) {
+                toggleViewOnly()
+            }
+            quickDockButton(NSLocalizedString("更多", comment: ""), active: statusMenuVisible) {
+                statusMenuVisible.toggle()
+            }
+        }
     }
 
     private func quickDockButton(_ title: String, active: Bool, action: @escaping () -> Void) -> some View {
@@ -790,6 +828,7 @@ struct RemoteSessionView: View {
             Text(title)
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(active ? .white : .primary)
+                .fixedSize(horizontal: true, vertical: false)
                 .padding(.horizontal, 10)
                 .frame(height: 28)
                 .background(active ? Color.blue : Color.primary.opacity(0.08), in: Capsule())

@@ -98,6 +98,7 @@ void SetMacVoiceShortcutSpec(const std::string& spec);
 #include "platform/macos/gui/tray/mac_tray.h"
 #include "platform/macos/gui/video_frame_scheduler.h"
 #include "platform/macos/gui/metal_video_renderer.h"
+#include "platform/macos/runtime_daemon.h"
 #include "platform/window_drag.h"
 #elif defined(__OHOS__)
 #include "platform/harmony/harmony_autostart.h"
@@ -1729,7 +1730,14 @@ int GuiApplication::Run(bool login_launch) {
     PresentInitialMainWindow();
   }
   UpdateTickInterval();
+#ifdef __APPLE__
+  auto& runtime_daemon = platform::MacRuntimeDaemon::Instance();
+  runtime_daemon.StartGuiHeartbeat();
+#endif
   slint::run_event_loop(slint::EventLoopMode::RunUntilQuit);
+#ifdef __APPLE__
+  runtime_daemon.Shutdown();
+#endif
   Cleanup();
   return 0;
 }
@@ -2157,6 +2165,9 @@ void GuiApplication::InitializeSystemTray() {
     ui_->main->set_settings_open(true);
   };
   auto exit_app = [this] {
+#ifdef __APPLE__
+    platform::MacRuntimeDaemon::Instance().Shutdown();
+#endif
     exit_ = true;
   };
 #if _WIN32
@@ -3074,31 +3085,20 @@ void GuiApplication::BindStreamCallbacks(StreamView& view) {
       }
     }
   });
-  stream->on_switch_remote_orientation([this, &view](slint::SharedString mode) {
-    auto props = view.session;
-    if (!props || !props->peer_ || props->closing_ ||
+  stream->on_switch_remote_orientation([&view](slint::SharedString mode) {
+    const auto& props = view.session;
+    if (!props || !props->peer_ || props->closing_ || props->view_only_ ||
         props->connection_status_ != MiniRtcConnectionStatus::MiniRtcConnectionConnected) {
       return;
-    }
-    std::string mode_str(mode);
-    if (mode_str == "toggle") {
-      const bool next_portrait = !view.window->get_remote_is_portrait();
-      mode_str = next_portrait ? "portrait" : "landscape";
-      view.window->set_remote_is_portrait(next_portrait);
-      config_center_->SetDeviceRemotePortraitPreferred(props->device_preference_key_, next_portrait);
-    } else if (mode_str == "portrait") {
-      view.window->set_remote_is_portrait(true);
-      config_center_->SetDeviceRemotePortraitPreferred(props->device_preference_key_, true);
-    } else if (mode_str == "landscape") {
-      view.window->set_remote_is_portrait(false);
-      config_center_->SetDeviceRemotePortraitPreferred(props->device_preference_key_, false);
     }
     const std::string payload = nlohmann::json{
         {"type", "yundesk_display_orientation"},
         {"display_id", props->selected_display_.load()},
-        {"mode", mode_str}}.dump();
-    MiniRtcSendReliableDataFrame(props->peer_, payload.data(), payload.size(),
-                                 props->control_data_label_.c_str());
+        {"mode", std::string(mode)}}.dump();
+    if (MiniRtcSendReliableDataFrame(props->peer_, payload.data(), payload.size(),
+                                     props->control_data_label_.c_str()) != 0) {
+      LOG_WARN("Could not send remote display orientation request");
+    }
   });
 #ifdef __APPLE__
   stream->set_native_voice_panel(true);
@@ -3853,6 +3853,9 @@ void GuiApplication::Tick() {
   while (SDL_PollEvent(&event)) {
 #endif
     if (event.type == SDL_EVENT_QUIT) {
+#ifdef __APPLE__
+      platform::MacRuntimeDaemon::Instance().Shutdown();
+#endif
       exit_ = true;
 #ifndef __OHOS__
     } else if (event.type == SDL_EVENT_AUDIO_DEVICE_REMOVED) {
@@ -4183,6 +4186,9 @@ void GuiApplication::PollUpdateCheck() {
       startup_confirmed = true;
     }
     if (updater_->Poll()) {
+#ifdef __APPLE__
+      platform::MacRuntimeDaemon::Instance().Shutdown();
+#endif
       exit_ = true;
       return;
     }

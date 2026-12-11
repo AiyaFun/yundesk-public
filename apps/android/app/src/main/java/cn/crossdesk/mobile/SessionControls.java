@@ -143,9 +143,9 @@ final class SessionControls extends FrameLayout {
         installQuickDock();
     }
     private LinearLayout quickDock;
-    private TextView quickDockViewOnlyBtn;
     private boolean quickDockCollapsed = false;
     private boolean orientationAvailable;
+    private float quickDockX = 0.5f, quickDockY = 1f;
 
     private void installQuickDock() {
         if (quickDock != null) removeView(quickDock);
@@ -157,6 +157,12 @@ final class SessionControls extends FrameLayout {
         bg.setStroke(Math.max(1, ui.dp(0.75f)), 0x260F172A);
         quickDock.setBackground(bg);
 
+        TextView handle = ui.text("⠿", 18, true);
+        handle.setGravity(Gravity.CENTER);
+        handle.setContentDescription(getContext().getString(R.string.move_quick_dock));
+        quickDock.addView(handle, new LinearLayout.LayoutParams(ui.dp(32), -1));
+        drag(handle, quickDock, null);
+
         if (quickDockCollapsed) {
             TextView expand = quickDockPill(L10n.tr("▴ 快捷"), false, () -> {
                 quickDockCollapsed = false;
@@ -164,49 +170,73 @@ final class SessionControls extends FrameLayout {
             });
             quickDock.addView(expand);
         } else {
-            quickDock.addView(quickDockPill(L10n.tr("键盘"), false, () -> { closeMenu(); toggleKeyboard(); }));
-            quickDock.addView(quickDockGap());
-            quickDock.addView(quickDockPill(L10n.tr("鼠标"), false, this::toggleMouse));
-            quickDock.addView(quickDockGap());
+            HorizontalScrollView scroll = new HorizontalScrollView(getContext());
+            scroll.setHorizontalScrollBarEnabled(false);
+            LinearLayout buttons = ui.row();
+            scroll.addView(buttons, new FrameLayout.LayoutParams(-2, -1));
+            quickDock.addView(scroll, new LinearLayout.LayoutParams(-2, -1, 1f));
+            buttons.addView(quickDockPill(L10n.tr("键盘"), false, () -> { closeMenu(); toggleKeyboard(); }));
+            buttons.addView(quickDockGap());
+            buttons.addView(quickDockPill(L10n.tr("鼠标"), false, this::toggleMouse));
+            buttons.addView(quickDockGap());
             boolean vo = gameSession != null && gameSession.isViewOnly();
-            quickDockViewOnlyBtn = quickDockPill(L10n.tr("仅观看"), vo, () -> {
+            TextView viewOnly = quickDockPill(L10n.tr("仅观看"), vo, () -> {
                 toggleViewOnly();
                 installQuickDock();
             });
-            quickDock.addView(quickDockViewOnlyBtn);
-            quickDock.addView(quickDockGap());
-            quickDock.addView(quickDockPill(L10n.tr("剪贴板"), false, actions::clipboard));
-            quickDock.addView(quickDockGap());
+            buttons.addView(viewOnly);
+            buttons.addView(quickDockGap());
+            buttons.addView(quickDockPill(L10n.tr("剪贴板"), false, actions::clipboard));
+            buttons.addView(quickDockGap());
             TextView unlockBtn = quickDockPill("解锁", false, actions::unlockPassword);
             unlockBtn.setOnLongClickListener(v -> { actions.editUnlockPassword(); return true; });
-            quickDock.addView(unlockBtn);
-            quickDock.addView(quickDockGap());
-            quickDock.addView(quickDockPill(L10n.tr("切屏"), false, actions::display));
-            quickDock.addView(quickDockGap());
-            quickDock.addView(quickDockPill(actions.remotePortrait() ? "Mac横屏" : "Mac竖屏", actions.remotePortrait(), () -> {
+            buttons.addView(unlockBtn);
+            buttons.addView(quickDockGap());
+            buttons.addView(quickDockPill(L10n.tr("切屏"), false, actions::display));
+            buttons.addView(quickDockGap());
+            buttons.addView(quickDockPill(actions.remotePortrait() ? "Mac横屏" : "Mac竖屏", actions.remotePortrait(), () -> {
                 actions.toggleRemotePortrait();
                 installQuickDock();
             }));
-            quickDock.addView(quickDockGap());
+            buttons.addView(quickDockGap());
             if (orientationAvailable) {
                 String orientation = RemoteOrientation.label(actions.orientationMode());
                 TextView rotate = quickDockPill(orientation, false, this::cycleOrientation);
                 rotate.setContentDescription(L10n.tr("屏幕方向") + ": " + orientation);
-                quickDock.addView(rotate);
-                quickDock.addView(quickDockGap());
+                buttons.addView(rotate);
+                buttons.addView(quickDockGap());
             }
-            quickDock.addView(quickDockPill(L10n.tr("更多"), false, () -> {
+            buttons.addView(quickDockPill(L10n.tr("更多"), false, () -> {
                 if (menu == null) openMenu("controls"); else closeMenu();
             }));
-            quickDock.addView(quickDockGap());
+            buttons.addView(quickDockGap());
             quickDock.addView(quickDockPill("▾", false, () -> {
                 quickDockCollapsed = true;
                 installQuickDock();
             }));
         }
         LayoutParams lp = new LayoutParams(-2, ui.dp(36), Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
-        lp.bottomMargin = ui.dp(10);
+        lp.setMargins(ui.dp(20), 0, ui.dp(20), ui.dp(10));
         addView(quickDock, lp);
+    }
+
+    private int quickDockTravelX() {
+        return Math.max(0, getWidth() - getPaddingLeft() - getPaddingRight() - quickDock.getWidth() - ui.dp(8) * 2);
+    }
+
+    private int quickDockTravelY() {
+        return Math.max(0, getHeight() - getPaddingTop() - getPaddingBottom() - quickDock.getHeight() - ui.dp(20));
+    }
+
+    private void positionQuickDock() {
+        float left = getPaddingLeft() + ui.dp(8) + quickDockX * quickDockTravelX();
+        float top = getPaddingTop() + ui.dp(10) + quickDockY * quickDockTravelY();
+        quickDock.setTranslationX(left - quickDock.getLeft());
+        quickDock.setTranslationY(top - quickDock.getTop());
+    }
+
+    void refreshQuickDock() {
+        installQuickDock();
     }
 
     private void cycleOrientation() {
@@ -377,6 +407,7 @@ final class SessionControls extends FrameLayout {
         float y = videoBottom > 0 ? Math.min(videoBottom + gap, lowestTop) : lowestTop;
         y = aboveOverlappingControl(y, mouseBar, gap);
         y = aboveOverlappingControl(y, orb, gap);
+        y = aboveOverlappingControl(y, quickDock, gap);
         privacyNotice.setY(Math.max(0, y));
     }
 
@@ -734,6 +765,7 @@ final class SessionControls extends FrameLayout {
         final int orbDragThreshold = Math.max(ui.dp(10), ViewConfiguration.get(getContext()).getScaledTouchSlop());
         handle.setOnTouchListener(new View.OnTouchListener() {
             float startX, startY, originX, originY;
+            final boolean movesQuickDock = target == quickDock;
             boolean moved;
             int pointer = -1;
 
@@ -750,6 +782,12 @@ final class SessionControls extends FrameLayout {
                     orbY = bound(originY + dy, ui.dp(8), getHeight() - orb.getHeight() - ui.dp(8));
                     if (menu != null) closeMenu();
                     layoutOrb();
+                } else if (movesQuickDock) {
+                    if (!moved && distance < orbDragThreshold) return;
+                    int width = quickDockTravelX(), height = quickDockTravelY();
+                    if (width > 0) quickDockX = bound(originX + dx / width, 0f, 1f);
+                    if (height > 0) quickDockY = bound(originY + dy / height, 0f, 1f);
+                    positionQuickDock();
                 } else {
                     if (!moved && distance <= ui.dp(4)) return;
                     gameVideo.dragMouseGrip(dx, dy);
@@ -762,6 +800,10 @@ final class SessionControls extends FrameLayout {
             @Override public boolean onTouch(View v, MotionEvent event) {
                 switch (event.getActionMasked()) {
                     case MotionEvent.ACTION_DOWN:
+                        if (movesQuickDock) {
+                            originX = quickDockX;
+                            originY = quickDockY;
+                        }
                         if (target == orb) {
                             cancelMouseInput();
                             orbPressed = true;
@@ -822,6 +864,8 @@ final class SessionControls extends FrameLayout {
         super.onLayout(changed,left,top,right,bottom);
         keyboardInsetChanged.accept(keyboard.isOpen() ? getHeight() - keyboard.getTop() : 0);
         layoutOrb();
+        quickDock.setVisibility(keyboard.isOpen() || menu != null || gameActive ? INVISIBLE : VISIBLE);
+        positionQuickDock();
         // New/rebuilt menus have real dimensions now; position them in the same frame.
         positionMenu();
         positionMouse();

@@ -297,6 +297,10 @@ void Data(const char* data, size_t size, const char*, size_t,
       ctx->owner->Event(12, data, size);
       return;
     }
+    if (fb.is_object() && fb.value("type", json{}) == "yundesk_display_orientation_status") {
+      ctx->owner->Event(4, data, size);
+      return;
+    }
     RemoteAction action{};
     if (action.from_json(std::string(data, size))) {
       if (action.type == ControlType::host_infomation) {
@@ -359,7 +363,7 @@ void RenderVideo(Session* s, VideoPicture picture) {
   }
   if (size_changed) {
     s->width = w; s->height = h;
-    s->Event(5, {{"width", w}, {"height", h}});
+    s->Event(5, {{"width", w}, {"height", h}, {"display_id", s->display.load()}});
   }
   // Measure through display submission, using MiniRTC's calibrated capture clock.
   const auto now = MiniRtcGetSystemTimeMicros(s->controller);
@@ -650,14 +654,14 @@ extern "C" JNIEXPORT jboolean JNICALL JNI_METHOD(nDisplayResolution)(
   return !data.empty() && MiniRtcSendReliableDataFrame(
       s->controller, data.data(), data.size(), kControlStream) == 0;
 }
-extern "C" JNIEXPORT jboolean JNICALL JNI_METHOD(nRemoteDisplayOrientation)(
-    JNIEnv*, jclass, jlong handle, jint display_id, jboolean portrait) {
+extern "C" JNIEXPORT jboolean JNICALL JNI_METHOD(nToggleRemoteDisplayOrientation)(
+    JNIEnv*, jclass, jlong handle, jint display_id) {
   auto* s = From(handle);
   if (!s || !s->controller || s->stopping || display_id < 0 || display_id >= 8) return false;
   const std::string data = json{
       {"type", "yundesk_display_orientation"},
       {"display_id", display_id},
-      {"mode", portrait ? "portrait" : "landscape"}}.dump();
+      {"mode", "toggle"}}.dump();
   return MiniRtcSendReliableDataFrame(
       s->controller, data.data(), data.size(), kControlStream) == 0;
 }

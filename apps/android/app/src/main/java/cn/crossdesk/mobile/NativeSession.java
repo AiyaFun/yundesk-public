@@ -27,7 +27,10 @@ final class NativeSession implements AutoCloseable {
         void ended(String reason);
         void data(JSONObject message);
         default void cursorChanged(int shape, RemoteCursorBitmap bitmap) { }
-        void videoSize(int width, int height);
+        default void videoSize(int width, int height) { }
+        default void videoSize(int width, int height, int displayId) {
+            videoSize(width, height);
+        }
         void clipboard(String text);
         void statistics(RemoteNetworkStatistics.Snapshot value);
         default void fileTransfer(String name,double progress,boolean sending,File received) { }
@@ -321,7 +324,8 @@ final class NativeSession implements AutoCloseable {
                 }
                 else if (type == 5) {
                     int width = event.getInt("width"), height = event.getInt("height");
-                    ui(() -> listener.videoSize(width, height));
+                    int displayId = event.getInt("display_id");
+                    ui(() -> listener.videoSize(width, height, displayId));
                 } else if (type == 7) networkStatistics.receive(new RemoteNetworkStatistics.Report(event),RemoteNetworkStatistics.now());
                 else if (type == 8 && signalReady) ui(() -> listener.announcement(event));
                 else if (type == 9 && signalReady && presenceRequested) {
@@ -369,8 +373,11 @@ final class NativeSession implements AutoCloseable {
     void displayResolution(RemoteDisplayResolutions.Request request){
         execute(()->{if(viewOnly||!connected||!nDisplayResolution(handle,request.displayId,request.displayKey,request.mode.width,request.mode.height,request.id))ui(()->listener.displayResolutionFailed(request.id));});
     }
-    void remoteDisplayOrientation(int displayId, boolean portrait){
-        execute(()->{if(!viewOnly&&connected&&handle!=0)nRemoteDisplayOrientation(handle,displayId,portrait);});
+    void toggleRemoteDisplayOrientation(int displayId) {
+        execute(() -> {
+            if (!viewOnly && connected && handle != 0 && !nToggleRemoteDisplayOrientation(handle, displayId))
+                ui(() -> listener.controlFeedback(L10n.tr("指令发送失败，请重试")));
+        });
     }
     void autoUnlock(String password){
         if(password==null||password.isEmpty())return;
@@ -572,7 +579,7 @@ final class NativeSession implements AutoCloseable {
     private static native void nText(long handle,byte[] text);
     private static native void nControl(long handle, int type, int value);
     private static native boolean nDisplayResolution(long handle,int displayId,String displayKey,int width,int height,long requestId);
-    private static native boolean nRemoteDisplayOrientation(long handle,int displayId,boolean portrait);
+    private static native boolean nToggleRemoteDisplayOrientation(long handle, int displayId);
     private static native boolean nAutoUnlock(long handle,byte[] password);
     private static native boolean nVideoSettings(long handle,int quality,int frameRate,int preference,long requestId);
     private static native boolean nAnnouncementRequest(long handle,byte[] data);

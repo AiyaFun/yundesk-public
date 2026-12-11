@@ -356,23 +356,24 @@ void PeerEventHandler::OnReceiveDataBuffer(
   if (preview_json.is_object() &&
       preview_json.value("type", nlohmann::json{}) ==
           "yundesk_display_orientation_status") {
-    const int orientation = preview_json.value("orientation", 0);
-    const bool accepted = preview_json.value("accepted", false);
-    LOG_INFO("Remote display orientation status: display={} orientation={} accepted={}",
-             preview_json.value("display_id", 0), orientation, accepted);
-    if (accepted && runtime->config_center_) {
-      std::string device_key;
-      {
-        std::shared_lock lock(runtime->remote_sessions_mutex_);
-        auto it = runtime->remote_sessions_.find(remote_id);
-        if (it != runtime->remote_sessions_.end() && it->second) {
-          device_key = it->second->device_preference_key_;
-        }
-      }
-      if (!device_key.empty()) {
-        const bool is_portrait = (orientation == 90 || orientation == 270);
-        runtime->config_center_->SetDeviceRemotePortraitPreferred(device_key, is_portrait);
-      }
+    if (!viewer || source_id != viewer->control_data_label_ || viewer->closing_ ||
+        viewer->view_only_ ||
+        viewer->connection_status_ != MiniRtcConnectionStatus::MiniRtcConnectionConnected)
+      return;
+    const auto orientation = preview_json.find("orientation");
+    const auto accepted = preview_json.find("accepted");
+    if (orientation == preview_json.end() || !orientation->is_number_integer() ||
+        accepted == preview_json.end() || !accepted->is_boolean())
+      return;
+    const bool is_portrait = *orientation == 90 || *orientation == 270;
+    const bool is_landscape = *orientation == 0 || *orientation == 180;
+    LOG_INFO("Remote display orientation status: orientation={} accepted={}",
+             orientation->dump(), accepted->get<bool>());
+    if (accepted->get<bool>() && (is_portrait || is_landscape) &&
+        runtime->config_center_ && !viewer->device_preference_key_.empty() &&
+        runtime->config_center_->SetDeviceRemotePortraitPreferred(
+            viewer->device_preference_key_, is_portrait) != 0) {
+      LOG_WARN("Could not save remote display orientation");
     }
     return;
   }
@@ -681,7 +682,7 @@ void PeerEventHandler::OnReceiveDataBuffer(
               handler->IsDirect() ? handler->DirectPeer() : props->peer_,
               message.data(), message.size(),
               props->control_data_label_.c_str());
-          if (runtime->config_center_ &&
+          if (!props->view_only_ && runtime->config_center_ &&
               runtime->config_center_->IsDeviceRemotePortraitPreferred(
                   props->device_preference_key_)) {
             const std::string orient_payload = nlohmann::json{

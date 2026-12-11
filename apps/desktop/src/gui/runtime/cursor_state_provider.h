@@ -33,7 +33,11 @@ class CursorStateProvider {
 
  private:
   struct Impl;
+#if defined(__APPLE__)
+  std::shared_ptr<Impl> impl_;
+#else
   std::unique_ptr<Impl> impl_;
+#endif
 };
 
 }  // namespace crossdesk
