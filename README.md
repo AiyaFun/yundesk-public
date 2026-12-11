@@ -51,9 +51,9 @@ Massive respect and heartfelt thanks to [@kunkundi](https://github.com/kunkundi)
 
 </details>
 
-### Mobile (Android & iOS) Home & Bottom Quick-Action Dock
+### Android Home
 <p align="center">
-  <img src="docs/images/yundesk-mobile-showcase.svg" width="100%" alt="YunDesk Mobile Showcase" />
+  <img src="docs/images/yundesk-android-home.png" width="250" alt="YunDesk Android home in an offline demo" />
 </p>
 
 ---

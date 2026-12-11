@@ -52,9 +52,9 @@
 
 </details>
 
-### 移动端（Android & iOS）首页 & 底部快捷操作栏
+### Android 首页
 <p align="center">
-  <img src="docs/images/yundesk-mobile-showcase.svg" width="100%" alt="YunDesk 移动端展示" />
+  <img src="docs/images/yundesk-android-home.png" width="250" alt="云桌 Android 首页，离线演示" />
 </p>
 
 ---

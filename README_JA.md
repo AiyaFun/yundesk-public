@@ -33,7 +33,7 @@
   <img src="docs/images/desktop-main-en.png" width="760" alt="YunDesk Desktop Showcase" />
 </p>
 <p align="center">
-  <img src="docs/images/yundesk-mobile-showcase.svg" width="100%" alt="YunDesk Mobile Showcase" />
+  <img src="docs/images/yundesk-android-home.png" width="250" alt="YunDesk Android home in an offline demo" />
 </p>
 
 ---
