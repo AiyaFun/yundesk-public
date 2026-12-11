@@ -47,7 +47,11 @@ jobs:
         run: git submodule update --init --recursive
 
       - name: Apply YunDesk MiniRTC changes
-        run: git -C deps/submodules/minirtc apply ../minirtc-patches/52491b-relay-upgrade-window.patch
+        shell: bash
+        run: |
+          git show HEAD:deps/submodules/minirtc-patches/52491b-relay-upgrade-window.patch \
+            | git -C deps/submodules/minirtc apply --cached -
+          git -C deps/submodules/minirtc checkout-index --all --force
 
       - name: Configure server endpoint (optional)
         if: inputs.use_private_config == 'true'
