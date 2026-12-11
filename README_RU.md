@@ -30,7 +30,7 @@
 ## 📸 Скриншоты
 
 <p align="center">
-  <img src="docs/images/yundesk-desktop-showcase.svg" width="100%" alt="YunDesk Desktop Showcase" />
+  <img src="docs/images/desktop-main-en.png" width="760" alt="YunDesk Desktop Showcase" />
 </p>
 <p align="center">
   <img src="docs/images/yundesk-mobile-showcase.svg" width="100%" alt="YunDesk Mobile Showcase" />

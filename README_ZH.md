@@ -8,7 +8,7 @@
   <p>基于开源神作 <a href="https://github.com/kunkundi/crossdesk">CrossDesk</a>（GPL-3.0）二次开发与体验增强</p>
   <p><a href="README.md">English</a> · <a href="README_ZH.md">简体中文</a> · <a href="README_JA.md">日本語</a> · <a href="README_RU.md">Русский</a></p>
   <p>
-    <a href="https://github.com/AiyaFun/yundesk-public/releases/latest"><img src="https://img.shields.io/badge/%E4%B8%8B%E8%BD%BD%E5%AE%89%E8%A3%85%E5%8C%85-v2.2.5%20Releases-2563EB?style=flat-square" alt="下载安装包" /></a>
+    <a href="https://github.com/AiyaFun/yundesk-public/releases/latest"><img src="https://img.shields.io/badge/%E4%B8%8B%E8%BD%BD%E5%AE%89%E8%A3%85%E5%8C%85-Latest%20Release-2563EB?style=flat-square" alt="下载安装包" /></a>
     <img src="https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux%20ARM64%20%7C%20Android%20%7C%20iOS-2563EB?style=flat-square" alt="Platforms" />
     <img src="https://img.shields.io/badge/license-GPL--3.0--only-10B981?style=flat-square" alt="License: GPL-3.0-only" />
     <img src="https://img.shields.io/badge/upstream-kunkundi%2Fcrossdesk-F59E0B?style=flat-square" alt="Upstream: CrossDesk" />
@@ -34,10 +34,23 @@
 
 ## 📸 产品界面展示
 
-### 桌面端主界面 & 同窗左右 50%/50% 双屏并排
+### 桌面端主界面
 <p align="center">
-  <img src="docs/images/yundesk-desktop-showcase.svg" width="100%" alt="YunDesk 桌面端与双屏展示" />
+  <img src="docs/images/desktop-main-zh.png" width="760" alt="云桌桌面端主界面，含设备 ID 与近期连接" />
 </p>
+
+<details>
+<summary>查看中继开关和画质设置</summary>
+
+**服务器中继开关** · 「设置 → 常规 → 网络连接」中可关闭服务器中继。
+
+<img src="docs/images/desktop-settings-network-zh.png" width="660" alt="服务器中继开关" />
+
+**远控画质设置** · 从远控工具栏调整分辨率、画质和帧率。
+
+<img src="docs/images/desktop-stream-video-settings-zh.png" width="660" alt="远控画质设置" />
+
+</details>
 
 ### 移动端（Android & iOS）首页 & 底部快捷操作栏
 <p align="center">
@@ -119,9 +132,9 @@ curl -fsSL https://raw.githubusercontent.com/AiyaFun/yundesk-public/main/deploy/
    grep -rl "your-server.example.com" apps/ | xargs sed -i 's/your-server.example.com/你的服务器IP或域名/g'
    ```
 4. **编译客户端**：
-   - **macOS (`arm64`)**：`xmake f -p macosx -a arm64 -m release --CROSSDESK_VERSION=2.2.5 --target_minver=14.0 -y && xmake build crossdesk && ./apps/desktop/scripts/macos/pkg_arm64.sh 2.2.5`
-   - **Windows (`x64`)**：`xmake f -p windows -a x64 -m release --CROSSDESK_VERSION=2.2.5 --CROSSDESK_PORTABLE=false --USE_CUDA=false -y && xmake b -y crossdesk && ./apps/desktop/scripts/windows/pkg.ps1 -Version 2.2.5 -Arch x64`
-   - **Android (`arm64`)**：`cd apps/android && ./gradlew --no-daemon :app:assembleRelease -PversionName=2.2.5 -PversionCode=20203 && ./gradlew --stop`
+   - **macOS (`arm64`)**：`xmake f -p macosx -a arm64 -m release --CROSSDESK_VERSION=2.2.7 --target_minver=14.0 -y && xmake build crossdesk && ./apps/desktop/scripts/macos/pkg_arm64.sh 2.2.7`
+   - **Windows (`x64`)**：`xmake f -p windows -a x64 -m release --CROSSDESK_VERSION=2.2.7 --CROSSDESK_PORTABLE=false --USE_CUDA=false -y && xmake b -y crossdesk && ./apps/desktop/scripts/windows/pkg.ps1 -Version 2.2.7 -Arch x64`
+   - **Android (`arm64`)**：`cd apps/android && ./gradlew --no-daemon :app:assembleRelease -PcrossdeskVersionName=2.2.7 -PcrossdeskVersionCode=20207 && ./gradlew --stop`
    - **iOS**：用 Xcode 打开 `apps/ios/CrossDeskMobile.xcodeproj` 编译。
 
 ---

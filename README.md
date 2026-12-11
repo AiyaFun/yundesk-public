@@ -8,7 +8,7 @@
   <p>Built on the extraordinary open-source project <a href="https://github.com/kunkundi/crossdesk">CrossDesk</a> (GPL-3.0)</p>
   <p><a href="README.md">English</a> · <a href="README_ZH.md">简体中文</a> · <a href="README_JA.md">日本語</a> · <a href="README_RU.md">Русский</a></p>
   <p>
-    <a href="https://github.com/AiyaFun/yundesk-public/releases/latest"><img src="https://img.shields.io/badge/Download-v2.2.5%20Releases-2563EB?style=flat-square" alt="Download" /></a>
+    <a href="https://github.com/AiyaFun/yundesk-public/releases/latest"><img src="https://img.shields.io/badge/Download-Latest%20Release-2563EB?style=flat-square" alt="Download" /></a>
     <img src="https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux%20ARM64%20%7C%20Android%20%7C%20iOS-2563EB?style=flat-square" alt="Platforms" />
     <img src="https://img.shields.io/badge/license-GPL--3.0--only-10B981?style=flat-square" alt="License: GPL-3.0-only" />
     <img src="https://img.shields.io/badge/upstream-kunkundi%2Fcrossdesk-F59E0B?style=flat-square" alt="Upstream: CrossDesk" />
@@ -33,10 +33,23 @@ Massive respect and heartfelt thanks to [@kunkundi](https://github.com/kunkundi)
 
 ## 📸 Product Showcase
 
-### Desktop & In-Window 50/50 Dual-Screen View
+### Desktop Home
 <p align="center">
-  <img src="docs/images/yundesk-desktop-showcase.svg" width="100%" alt="YunDesk Desktop & Dual-Screen Showcase" />
+  <img src="docs/images/desktop-main-en.png" width="760" alt="YunDesk desktop home with device ID and recent connections" />
 </p>
+
+<details>
+<summary>See relay and video settings</summary>
+
+**Server relay** · Find the relay switch in Settings → General → Network.
+
+<img src="docs/images/desktop-settings-network-en.png" width="660" alt="Server relay" />
+
+**Remote video settings** · Adjust resolution, quality, and frame rate from the session toolbar.
+
+<img src="docs/images/desktop-stream-video-settings-en.png" width="660" alt="Remote video settings" />
+
+</details>
 
 ### Mobile (Android & iOS) Home & Bottom Quick-Action Dock
 <p align="center">
@@ -118,9 +131,9 @@ This public repository contains **zero hardcoded personal servers, keys, or secr
    grep -rl "your-server.example.com" apps/ | xargs sed -i 's/your-server.example.com/YOUR_SERVER_IP/g'
    ```
 4. **Build clients**:
-   - **macOS (`arm64`)**: `xmake f -p macosx -a arm64 -m release --CROSSDESK_VERSION=2.2.5 --target_minver=14.0 -y && xmake build crossdesk && ./apps/desktop/scripts/macos/pkg_arm64.sh 2.2.5`
-   - **Windows (`x64`)**: `xmake f -p windows -a x64 -m release --CROSSDESK_VERSION=2.2.5 --CROSSDESK_PORTABLE=false --USE_CUDA=false -y && xmake b -y crossdesk && ./apps/desktop/scripts/windows/pkg.ps1 -Version 2.2.5 -Arch x64`
-   - **Android (`arm64`)**: `cd apps/android && ./gradlew --no-daemon :app:assembleRelease -PversionName=2.2.5 -PversionCode=20203 && ./gradlew --stop`
+   - **macOS (`arm64`)**: `xmake f -p macosx -a arm64 -m release --CROSSDESK_VERSION=2.2.7 --target_minver=14.0 -y && xmake build crossdesk && ./apps/desktop/scripts/macos/pkg_arm64.sh 2.2.7`
+   - **Windows (`x64`)**: `xmake f -p windows -a x64 -m release --CROSSDESK_VERSION=2.2.7 --CROSSDESK_PORTABLE=false --USE_CUDA=false -y && xmake b -y crossdesk && ./apps/desktop/scripts/windows/pkg.ps1 -Version 2.2.7 -Arch x64`
+   - **Android (`arm64`)**: `cd apps/android && ./gradlew --no-daemon :app:assembleRelease -PcrossdeskVersionName=2.2.7 -PcrossdeskVersionCode=20207 && ./gradlew --stop`
    - **iOS**: Open `apps/ios/CrossDeskMobile.xcodeproj` in Xcode.
 
 ---
